@@ -3,7 +3,7 @@ import { FLOWERS, FLOWER_BY_ID, ROLE_LABEL, type FlowerDef, type FlowerRole } fr
 import { RIBBONS, WRAPS, RIBBON_BY_ID, WRAP_BY_ID } from '../data/wrapping';
 import { flowerTexture, svgTexture } from '../art/textures';
 import { workbenchBackdrop } from '../art/sceneArt';
-import { Bouquet, DEFAULT_TIE, MAX_STEMS, constrainHead, type Stem } from './bouquet';
+import { Bouquet, DEFAULT_TIE, MAX_SCALE, MAX_STEMS, MIN_SCALE, constrainHead, type Stem } from './bouquet';
 import { BouquetView, createStemNode, layoutStemNode } from './BouquetView';
 import { Showcase } from './Showcase';
 import { saveProfile, type Profile, type Work } from '../state/profile';
@@ -17,7 +17,7 @@ const DROP_MAX_X = 1480;
 
 export class Workbench {
   private bouquet = new Bouquet(DEFAULT_TIE);
-  private view = new BouquetView(this.bouquet, DEFAULT_TIE);
+  private view: BouquetView;
   private scene = new Container();
   private group = new Container();
   private guide = new Graphics();
@@ -30,6 +30,9 @@ export class Workbench {
   private wrapId = WRAPS[0].id;
   private ribbonId = RIBBONS[0].id;
   private drag: { uid: number; dx: number; dy: number; moved: boolean; sx: number; sy: number } | null = null;
+  private resize: { uid: number; cx: number; cy: number; startDist: number; startScale: number } | null = null;
+  private handle: { x: number; y: number } | null = null;
+  private lastWheel = 0;
   private ghost: { flowerId: string; colorId: string; node: ReturnType<typeof createStemNode>; stem: Stem } | null = null;
 
   private ui: HTMLElement;
@@ -46,6 +49,7 @@ export class Workbench {
     private level: number,
   ) {
     this.ui = el('div', { class: 'wb' });
+    this.view = new BouquetView(this.bouquet, DEFAULT_TIE, app.renderer);
     this.showcase = new Showcase(app);
   }
 
@@ -63,7 +67,17 @@ export class Workbench {
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
     window.addEventListener('keydown', this.onKey);
+    this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.app.ticker.add(() => this.drawSelection());
+    if (import.meta.env.DEV) {
+      // Test hooks for tools/e2e.mjs.
+      const w = window as unknown as Record<string, unknown>;
+      w.__handle = () => this.handle;
+      w.__selectionSize = () => {
+        const h = this.selected !== null ? this.view.headOf(this.selected) : undefined;
+        return h ? h.getBounds().width : 0;
+      };
+    }
     this.refresh();
   }
 
@@ -84,7 +98,7 @@ export class Workbench {
     this.steps = el('div', { class: 'steps' });
     this.topActions = el('div', { class: 'top-actions' });
     const top = el('div', { class: 'topbar' }, [
-      el('div', { class: 'title' }, [el('span', { class: 'title-main' }, '安妮的工作台'), el('span', { class: 'title-sub' }, '練習')]),
+      el('div', { class: 'title' }, [el('span', { class: 'title-main' }, '工作台'), el('span', { class: 'title-sub' }, '練習')]),
       this.steps,
       this.topActions,
     ]);
@@ -194,6 +208,7 @@ export class Workbench {
         el('div', { class: 'tips' }, [
           el('div', { class: 'tip-title' }, '小提示'),
           el('p', {}, '主花放在中央、稍微前面；配花填補空隙；葉材放在外圍，讓花束更有層次。'),
+          el('p', {}, '點選花後，拖曳右下角的圓鈕可以放大縮小。'),
         ]),
       );
       return;
@@ -233,6 +248,11 @@ export class Workbench {
     const n = this.bouquet.stems.length;
     const back = button('後移一層', () => sel !== null && this.bouquet.shiftLayer(sel, -1));
     const front = button('前移一層', () => sel !== null && this.bouquet.shiftLayer(sel, 1));
+    const cur = sel !== null ? this.bouquet.find(sel)?.scale ?? 1 : 1;
+    const smaller = button('縮小', () => this.nudgeScale(-0.1));
+    const bigger = button('放大', () => this.nudgeScale(0.1));
+    smaller.disabled = idx < 0 || cur <= MIN_SCALE + 0.001;
+    bigger.disabled = idx < 0 || cur >= MAX_SCALE - 0.001;
     const del = button('移除', () => { if (sel !== null) this.bouquet.remove(sel); });
     const undo = button('復原', () => this.bouquet.undo());
     const clear = button('清空', () => this.bouquet.clear());
@@ -241,7 +261,7 @@ export class Workbench {
     del.disabled = idx < 0;
     undo.disabled = !this.bouquet.canUndo;
     clear.disabled = n === 0;
-    this.tools.replaceChildren(back, front, del, el('div', { class: 'sep' }), undo, clear, el('div', { class: 'count' }, `${n} / ${MAX_STEMS} 枝`));
+    this.tools.replaceChildren(back, front, smaller, bigger, del, el('div', { class: 'sep' }), undo, clear, el('div', { class: 'count' }, `${n} / ${MAX_STEMS} 枝`));
   }
 
   private renderWrapPanels(): void {
@@ -400,6 +420,19 @@ export class Workbench {
   private onCanvasDown = (e: PointerEvent): void => {
     if (this.step !== 'arrange') return;
     const p = toStage(this.gameEl, e);
+    if (this.selected !== null && this.handle && Math.hypot(p.x - this.handle.x, p.y - this.handle.y) < 30) {
+      const head = this.view.headOf(this.selected)!;
+      const b = head.getBounds();
+      const cx = b.minX + b.width / 2;
+      const cy = b.minY + b.height / 2;
+      this.bouquet.checkpoint();
+      this.resize = {
+        uid: this.selected, cx, cy,
+        startDist: Math.max(20, Math.hypot(p.x - cx, p.y - cy)),
+        startScale: this.bouquet.find(this.selected)!.scale,
+      };
+      return;
+    }
     const hit = this.view.pick(p.x, p.y);
     if (!hit) {
       this.selected = null;
@@ -413,7 +446,16 @@ export class Workbench {
   };
 
   private onMove = (e: PointerEvent): void => {
-    if (!this.ghost && !this.drag) return;
+    if (this.resize) {
+      const p = toStage(this.gameEl, e);
+      const r = this.resize;
+      this.bouquet.setScale(r.uid, r.startScale * (Math.hypot(p.x - r.cx, p.y - r.cy) / r.startDist));
+      return;
+    }
+    if (!this.ghost && !this.drag) {
+      this.updateCursor(e);
+      return;
+    }
     const p = toStage(this.gameEl, e);
     if (this.ghost) {
       this.updateGhost(p.x, p.y);
@@ -428,6 +470,11 @@ export class Workbench {
 
   private onUp = (e: PointerEvent): void => {
     const p = toStage(this.gameEl, e);
+    if (this.resize) {
+      this.resize = null;
+      this.refresh();
+      return;
+    }
     if (this.ghost) {
       const g = this.ghost;
       this.ghost = null;
@@ -454,11 +501,44 @@ export class Workbench {
     }
   };
 
+  private updateCursor(e: PointerEvent): void {
+    if (this.step !== 'arrange' || e.pointerType !== 'mouse') return;
+    const p = toStage(this.gameEl, e);
+    const c = this.app.canvas.style;
+    if (this.handle && Math.hypot(p.x - this.handle.x, p.y - this.handle.y) < 30) c.cursor = 'nwse-resize';
+    else c.cursor = this.view.pick(p.x, p.y) ? 'grab' : 'default';
+  }
+
+  private nudgeScale(delta: number): void {
+    if (this.selected === null) return;
+    const s = this.bouquet.find(this.selected);
+    if (!s) return;
+    this.bouquet.checkpoint();
+    this.bouquet.setScale(s.uid, Math.round((s.scale + delta) * 10) / 10);
+    this.refresh();
+  }
+
+  private onWheel = (e: WheelEvent): void => {
+    if (this.step !== 'arrange' || this.selected === null) return;
+    e.preventDefault();
+    const s = this.bouquet.find(this.selected);
+    if (!s) return;
+    const now = performance.now();
+    if (now - this.lastWheel > 600) this.bouquet.checkpoint();
+    this.lastWheel = now;
+    this.bouquet.setScale(s.uid, s.scale * Math.exp(-e.deltaY * 0.0015));
+    this.renderTools();
+  };
+
   private onKey = (e: KeyboardEvent): void => {
     if (this.step !== 'arrange' || (e.target as HTMLElement).tagName === 'INPUT') return;
     if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
       e.preventDefault();
       this.bouquet.undo();
+    } else if ((e.key === '+' || e.key === '=') && this.selected !== null) {
+      this.nudgeScale(0.1);
+    } else if (e.key === '-' && this.selected !== null) {
+      this.nudgeScale(-0.1);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected !== null) {
       this.bouquet.remove(this.selected);
     }
@@ -487,13 +567,25 @@ export class Workbench {
   private drawSelection(): void {
     const g = this.selection;
     g.clear();
-    if (this.selected === null || this.step !== 'arrange') return;
+    this.handle = null;
+    if (this.selected === null || this.step !== 'arrange' || this.ghost) return;
     const head = this.view.headOf(this.selected);
     if (!head) return;
     const b = head.getBounds();
     const pulse = 0.55 + Math.sin(performance.now() / 260) * 0.25;
     g.roundRect(b.minX - 8, b.minY - 8, b.width + 16, b.height + 16, 18)
-      .stroke({ width: 3, color: 0xf0d38a, alpha: pulse });
+      .stroke({ width: 3, color: 0xf0d38a, alpha: this.resize ? 0.9 : pulse });
+    // Resize handle at the bottom-right corner.
+    const hx = b.maxX + 8;
+    const hy = b.maxY + 8;
+    this.handle = { x: hx, y: hy };
+    g.circle(hx, hy + 2, 19).fill({ color: 0x000000, alpha: 0.35 });
+    g.circle(hx, hy, 18).fill({ color: 0xe9cd8a }).stroke({ width: 2, color: 0xfff3d2 });
+    // Diagonal double arrow.
+    const a = 7;
+    g.moveTo(hx - a, hy - a).lineTo(hx + a, hy + a).stroke({ width: 2.5, color: 0x3a2a10, cap: 'round' });
+    g.poly([hx - a, hy - a, hx - a + 7, hy - a, hx - a, hy - a + 7]).fill({ color: 0x3a2a10 });
+    g.poly([hx + a, hy + a, hx + a - 7, hy + a, hx + a, hy + a - 7]).fill({ color: 0x3a2a10 });
   }
 
   // ------------------------------------------------------------- misc

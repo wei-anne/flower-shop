@@ -67,6 +67,26 @@ try {
   bs = await buttons();
   !bs['後移一層'] ? ok('layer moved forward') : fail('layer move failed');
 
+  // Resize: buttons, then the corner handle.
+  const btn = (t) => page.evaluate((t) => [...document.querySelectorAll('.tools .btn')].find((b) => b.textContent === t).click(), t);
+  const boxSize = async () => page.evaluate(() => window.__selectionSize?.());
+  await btn('放大');
+  await btn('放大');
+  await btn('縮小');
+  ok('resize buttons clickable');
+  const handle = await page.evaluate(() => window.__handle?.());
+  if (handle) {
+    const before = await boxSize();
+    const h = await toClient(handle.x, handle.y);
+    await page.mouse.move(h.x, h.y);
+    await page.mouse.down();
+    const h2 = await toClient(handle.x + 60, handle.y + 60);
+    await page.mouse.move(h2.x, h2.y, { steps: 6 });
+    await page.mouse.up();
+    const after = await boxSize();
+    after > before * 1.15 ? ok(`corner handle enlarges the flower (${Math.round(before)} → ${Math.round(after)})`) : fail(`handle resize ${before} → ${after}`);
+  } else fail('no resize handle');
+
   // Change colour of the selected stem.
   await page.evaluate(() => document.querySelectorAll('.info .swatch')[1].click());
   const sub = await page.$eval('.info .meaning', (e) => e.textContent);

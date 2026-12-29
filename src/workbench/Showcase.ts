@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, type Ticker } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Texture, type Ticker } from 'pixi.js';
 import type { BouquetBounds } from '../art/wrapArt';
 
 interface Sparkle {
@@ -15,21 +15,36 @@ const easeOutBack = (t: number) => {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 };
 
-/** Completion presentation: dimmed backdrop, rotating light rays and sparkles. */
+/** A smooth radial glow texture (canvas gradients avoid banding). */
+function glowTexture(): Texture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255, 228, 165, 0.9)');
+  g.addColorStop(0.3, 'rgba(244, 202, 125, 0.55)');
+  g.addColorStop(0.62, 'rgba(220, 170, 95, 0.2)');
+  g.addColorStop(1, 'rgba(200, 150, 80, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return Texture.from(c);
+}
+
+/** Completion presentation: dimmed backdrop, a soft golden glow and twinkling sparkles. */
 export class Showcase {
   readonly behind = new Container();
   readonly front = new Container();
   private dim = new Graphics();
-  private glow = new Graphics();
-  private rays = new Graphics();
+  private glow = new Sprite(glowTexture());
   private sparkles: Sparkle[] = [];
   private tick: ((t: Ticker) => void) | null = null;
 
   constructor(private app: Application) {
     this.dim.rect(0, 0, 1920, 1080).fill({ color: 0x050b09, alpha: 0.62 });
-    this.rays.blendMode = 'add';
+    this.glow.anchor.set(0.5);
     this.glow.blendMode = 'add';
-    this.behind.addChild(this.dim, this.glow, this.rays);
+    this.behind.addChild(this.dim, this.glow);
     this.behind.visible = false;
   }
 
@@ -37,12 +52,9 @@ export class Showcase {
     const cx = (b.minX + b.maxX) / 2;
     const cy = (b.minY + b.tieY + 260) / 2;
     const radius = Math.max(b.maxX - b.minX, b.tieY + 260 - b.minY) * 0.75;
-    this.drawRays(radius);
-    this.rays.position.set(cx, cy);
-    this.glow.clear();
-    for (let i = 8; i > 0; i--) {
-      this.glow.circle(cx, cy, (radius * 0.9 * i) / 8).fill({ color: 0xffe2a6, alpha: 0.035 });
-    }
+    this.glow.position.set(cx, (b.minY + b.tieY) / 2);
+    this.glow.width = (b.maxX - b.minX) * 2.0;
+    this.glow.height = (b.tieY - b.minY) * 1.9;
     group.pivot.set(cx, cy);
     group.position.set(cx, cy);
     this.behind.visible = true;
@@ -57,8 +69,7 @@ export class Showcase {
         const k = Math.min(1, el / 0.9);
         group.scale.set(1 + 0.07 * easeOutBack(k));
         group.position.y = cy - 30 * easeOutBack(k);
-        this.rays.rotation += 0.0025 * t.deltaTime;
-        this.rays.alpha = 0.75 + Math.sin(el * 2) * 0.15;
+        this.glow.alpha = Math.min(1, el / 1.2);
         // Sparkles: a burst at the start, then a gentle drift.
         spawnAcc += t.deltaTime * (el < 0.8 ? 3 : 0.5);
         while (spawnAcc >= 1) {
@@ -86,21 +97,6 @@ export class Showcase {
     group.scale.set(1);
   }
 
-  private drawRays(r: number): void {
-    const g = this.rays;
-    g.clear();
-    const n = 18;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const w = 0.07 + (i % 3) * 0.025;
-      g.moveTo(0, 0)
-        .lineTo(Math.cos(a - w) * r * 1.6, Math.sin(a - w) * r * 1.6)
-        .lineTo(Math.cos(a + w) * r * 1.6, Math.sin(a + w) * r * 1.6)
-        .closePath()
-        .fill({ color: 0xffe9b8, alpha: 0.07 });
-    }
-  }
-
   private spawn(cx: number, cy: number, r: number, burst: boolean): void {
     const g = new Graphics();
     const size = 3 + Math.random() * 6;
@@ -110,7 +106,7 @@ export class Showcase {
       .quadraticCurveTo(0, 0, 0, size)
       .quadraticCurveTo(0, 0, -size, 0)
       .quadraticCurveTo(0, 0, 0, -size)
-      .fill({ color: Math.random() < 0.7 ? 0xfff4d0 : 0xffd27a });
+      .fill({ color: Math.random() < 0.85 ? 0xffffff : 0xfff1c8 });
     g.blendMode = 'add';
     const a = Math.random() * Math.PI * 2;
     const d = burst ? r * 0.2 : r * (0.3 + Math.random() * 0.7);

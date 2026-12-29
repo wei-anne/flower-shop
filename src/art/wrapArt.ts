@@ -61,20 +61,46 @@ function paper(s: Svg, w: WrapDef, y0: number, y1: number, shade = 0): { fill: s
   return { fill, overlay, opacity: w.opacity };
 }
 
-function sheet(s: Svg, d: string, w: WrapDef, y0: number, y1: number, rimD: string, shade = 0): void {
+interface Curl {
+  /** Gradient axis across the sheet: dark at x1, lit toward the middle, shaded again at x2. */
+  x1: number;
+  x2: number;
+  y: number;
+}
+
+function sheet(s: Svg, d: string, w: WrapDef, y0: number, y1: number, rimD: string, curl: Curl, shade = 0): void {
   const p = paper(s, w, y0, y1, shade);
+  const clip = s.id('c');
+  s.addDef(`<clipPath id="${clip}"><path d="${d}"/></clipPath>`);
+  const dark = w.palette[2];
+  const light = w.palette[1];
+  const k = Math.max(0.45, w.opacity);
+  // Each sheet casts its own shadow onto whatever lies behind it.
+  s.open('g', { filter: s.shadow(5, 8, 0.32 * k) });
   s.open('g', { opacity: p.opacity });
   s.path(d, { fill: p.fill });
   if (p.overlay) s.path(d, { fill: p.overlay });
   s.close('g');
-  // Edge definition and a rolled, lit rim.
-  const edge = w.style === 'lace' ? '#ffffff' : w.palette[2];
-  s.path(d, { fill: 'none', stroke: edge, 'stroke-opacity': w.style === 'cellophane' ? 0.7 : 0.5, 'stroke-width': 1.4 });
+  s.close('g');
+  s.open('g', { 'clip-path': `url(#${clip})` });
+  // Curvature: paper bends, so light falls off toward the folds.
+  s.path(d, {
+    fill: s.linear(curl.x1, curl.y, curl.x2, curl.y, [
+      [0, '#000', 0.16 * k],
+      [0.25, '#000', 0.04 * k],
+      [0.55, light, 0.28 * k],
+      [0.85, '#000', 0.06 * k],
+      [1, '#000', 0.2 * k],
+    ]),
+  });
+  // Soft shade just inside the top edge, where the paper rolls over.
+  s.path(rimD, { fill: 'none', stroke: dark, 'stroke-opacity': 0.22 * k, 'stroke-width': 18, transform: 'translate(0 9)' });
+  s.path(rimD, { fill: 'none', stroke: light, 'stroke-opacity': 0.95, 'stroke-width': 5 });
+  s.close('g');
+  s.path(d, { fill: 'none', stroke: dark, 'stroke-opacity': w.style === 'cellophane' ? 0.6 : 0.35, 'stroke-width': 1.2, 'stroke-linejoin': 'round' });
   if (w.style === 'lace') {
     // Scalloped embroidered edge.
     s.path(rimD, { fill: 'none', stroke: '#ffffff', 'stroke-width': 7, 'stroke-dasharray': '0 11', 'stroke-linecap': 'round', 'stroke-opacity': 0.9 });
-  } else {
-    s.path(rimD, { fill: 'none', stroke: w.palette[1], 'stroke-width': w.style === 'cellophane' ? 2 : 5, 'stroke-linecap': 'round', 'stroke-opacity': 0.85 });
   }
 }
 
@@ -86,7 +112,6 @@ export function wrapBackSvg(b: BouquetBounds, w: WrapDef): string {
   const top = Math.max(120, b.minY - 40);
   const h = ty - top;
   const cx = (L + R) / 2;
-  s.open('g', { filter: s.shadow(6, 10, 0.45) });
   // Left-back sheet: a tall cone leaning left, top edge sloping down to the right.
   const aTop = { x: L + 50, y: top };
   const aEnd = { x: cx + 70, y: top + h * 0.12 };
@@ -97,7 +122,7 @@ export function wrapBackSvg(b: BouquetBounds, w: WrapDef): string {
     `C${F(aTop.x + 120)} ${F(top + 10)} ${F(aEnd.x - 80)} ${F(aEnd.y - 20)} ${F(aEnd.x)} ${F(aEnd.y)}` +
     `C${F(aEnd.x - 20)} ${F(ty - h * 0.4)} ${F(tx + 40)} ${F(ty - 60)} ${F(tx + 40)} ${F(ty + 30)}Z`;
   const rimA = `M${F(L)} ${F(top + h * 0.3)}Q${F(L + 4)} ${F(top + 30)} ${F(aTop.x)} ${F(aTop.y)}C${F(aTop.x + 120)} ${F(top + 10)} ${F(aEnd.x - 80)} ${F(aEnd.y - 20)} ${F(aEnd.x)} ${F(aEnd.y)}`;
-  sheet(s, dA, w, top, ty + 30, rimA);
+  sheet(s, dA, w, top, ty + 30, rimA, { x1: L, x2: aEnd.x + 40, y: top + h * 0.4 });
   // Right-back sheet: lower, leaning right, curling outward at its corner.
   const bTop = { x: R - 30, y: top + h * 0.16 };
   const bStart = { x: cx - 60, y: top + h * 0.26 };
@@ -108,8 +133,7 @@ export function wrapBackSvg(b: BouquetBounds, w: WrapDef): string {
     `Q${F(R + 16)} ${F(bTop.y + 30)} ${F(R)} ${F(top + h * 0.45)}` +
     `C${F(R + 10)} ${F(ty - h * 0.2)} ${F(tx + 120)} ${F(ty - 60)} ${F(tx + 20)} ${F(ty + 30)}Z`;
   const rimB = `M${F(bStart.x)} ${F(bStart.y)}C${F(bStart.x + 110)} ${F(bStart.y - 40)} ${F(bTop.x - 120)} ${F(bTop.y - 10)} ${F(bTop.x)} ${F(bTop.y)}Q${F(R + 16)} ${F(bTop.y + 30)} ${F(R)} ${F(top + h * 0.45)}`;
-  sheet(s, dB, w, top, ty + 30, rimB, 1);
-  s.close('g');
+  sheet(s, dB, w, top, ty + 30, rimB, { x1: R, x2: bStart.x - 40, y: top + h * 0.4 }, 1);
   return s.toString();
 }
 
@@ -119,10 +143,9 @@ export function wrapFrontSvg(b: BouquetBounds, w: WrapDef, r: RibbonDef): string
   const halfW = Math.max(150, (b.maxX - b.minX) / 2);
   const L = tx - halfW * 0.82;
   const R = tx + halfW * 0.82;
-  s.open('g', { filter: s.shadow(5, 8, 0.45) });
   // Sleeve below the tie.
   const dS = `M${F(tx - 78)} ${F(ty + 10)}C${F(tx - 70)} ${F(ty + 120)} ${F(tx - 58)} ${F(ty + 200)} ${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}C${F(tx + 58)} ${F(ty + 200)} ${F(tx + 70)} ${F(ty + 120)} ${F(tx + 78)} ${F(ty + 10)}Z`;
-  sheet(s, dS, w, ty, ty + 270, `M${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}`, 1);
+  sheet(s, dS, w, ty, ty + 270, `M${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}`, { x1: tx - 80, x2: tx + 80, y: ty + 100 }, 1);
   for (const k of [-30, 8, 34]) {
     s.path(`M${F(tx + k)} ${F(ty + 20)}Q${F(tx + k * 0.8 + 6)} ${F(ty + 140)} ${F(tx + k * 0.6)} ${F(ty + 258)}`, {
       stroke: w.palette[2], 'stroke-opacity': 0.4, 'stroke-width': 2, fill: 'none',
@@ -134,15 +157,14 @@ export function wrapFrontSvg(b: BouquetBounds, w: WrapDef, r: RibbonDef): string
     `C${F(tx - 30)} ${F(ty + 10)} ${F(L - 10)} ${F(ty - 70)} ${F(L - 30)} ${F(ty - 170)}` +
     `C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}` +
     `C${F(tx + 40)} ${F(ty - 20)} ${F(tx + 50)} ${F(ty + 20)} ${F(tx + 60)} ${F(ty + 60)}Z`;
-  sheet(s, dL, w, ty - 170, ty + 60, `M${F(L - 30)} ${F(ty - 170)}C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}`);
+  sheet(s, dL, w, ty - 170, ty + 60, `M${F(L - 30)} ${F(ty - 170)}C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}`, { x1: L - 30, x2: tx + 60, y: ty - 60 });
   // Front-right fold, taller, crossing over.
   const dR =
     `M${F(tx - 50)} ${F(ty + 64)}` +
     `C${F(tx + 20)} ${F(ty + 20)} ${F(R)} ${F(ty - 90)} ${F(R + 30)} ${F(ty - 230)}` +
     `C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}` +
     `C${F(tx - 40)} ${F(ty - 30)} ${F(tx - 60)} ${F(ty + 20)} ${F(tx - 70)} ${F(ty + 64)}Z`;
-  sheet(s, dR, w, ty - 230, ty + 64, `M${F(R + 30)} ${F(ty - 230)}C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}`, 0.5);
-  s.close('g');
+  sheet(s, dR, w, ty - 230, ty + 64, `M${F(R + 30)} ${F(ty - 230)}C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}`, { x1: R + 30, x2: tx - 60, y: ty - 80 }, 0.5);
   ribbon(s, tx, ty + 48, r);
   return s.toString();
 }

@@ -27,6 +27,8 @@ export interface TieGeometry {
 }
 
 export const MAX_STEMS = 25;
+export const MIN_SCALE = 0.6;
+export const MAX_SCALE = 1.5;
 
 export const DEFAULT_TIE: TieGeometry = {
   x: 960,
@@ -134,6 +136,15 @@ export class Bouquet {
     s.x = p.x;
     s.y = p.y;
     this.emit();
+  }
+
+  /** Resize without a checkpoint (call checkpoint() once per gesture). Returns the clamped scale. */
+  setScale(uid: number, scale: number): number {
+    const s = this.find(uid);
+    if (!s) return scale;
+    s.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+    this.emit();
+    return s.scale;
   }
 
   remove(uid: number, withCheckpoint = true): void {
