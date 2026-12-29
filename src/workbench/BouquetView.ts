@@ -204,17 +204,17 @@ export function createStemNode(s: Stem): StemNode {
   return { root, stem, head, key: `${s.flowerId}:${s.colorId}` };
 }
 
-export function layoutStemNode(node: StemNode, s: Stem, tie: TieGeometry, depth: number, withTail = true): void {
+/**
+ * Positions a stem node. Layer order alone gives depth: back layers are no
+ * longer shrunk or darkened (darkened blooms looked muddy against white paper).
+ */
+export function layoutStemNode(node: StemNode, s: Stem, tie: TieGeometry, _depth: number, withTail = true): void {
   const def = FLOWER_BY_ID[s.flowerId];
   const ft = flowerTexture(s.flowerId, s.colorId);
   const lean = leanOf(tie, s.x, s.y);
-  const depthScale = 0.88 + 0.12 * depth;
   node.head.position.set(s.x, s.y);
-  node.head.scale.set((def.size / (ft.art.width * ART_SCALE)) * s.scale * depthScale);
+  node.head.scale.set((def.size / (ft.art.width * ART_SCALE)) * s.scale);
   node.head.rotation = ft.art.orient === 'face' ? lean * 0.35 + s.twist * 0.6 : lean * 0.85 + s.twist * 0.25;
-  // Back layers sit slightly in shadow.
-  const shade = Math.round(0xff * (0.74 + 0.26 * depth));
-  node.root.tint = (shade << 16) | (shade << 8) | shade;
   drawStem(node, s, tie, withTail);
 }
 

@@ -650,3 +650,13 @@ html, body {
 @keyframes pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
 @keyframes grow { from { width: 0; } to { width: var(--w); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* tutorial example bouquet */
+.owner-split { display: flex; gap: 30px; align-items: center; }
+.owner-split > div { flex: 1; }
+.example { display: block; cursor: zoom-in; filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.55)); transition: transform 0.3s; }
+.owner-split .example { width: 400px; flex: none; }
+.dialog.owner-dialog:has(.owner-split) { width: 1080px; }
+.coach { width: 1060px; padding-right: 190px; pointer-events: none; }
+.coach-example { position: absolute; right: 12px; bottom: 10px; width: 160px; padding: 6px; pointer-events: auto; transform-origin: bottom right; background: radial-gradient(circle at 50% 40%, #1f3a33, #0c1a17); border: 1px solid var(--gold-soft); border-radius: 12px; filter: none; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); }
+.coach-example.zoom { transform: scale(3); cursor: zoom-out; }

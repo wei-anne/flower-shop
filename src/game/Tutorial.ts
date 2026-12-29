@@ -23,11 +23,23 @@ function recipeCard(): HTMLElement {
   ]);
 }
 
-export function showTutorialIntro(parent: HTMLElement, start: () => void): void {
+/** The example bouquet picture; click to enlarge. */
+export function exampleImage(src: string, cls = ''): HTMLElement {
+  const img = el('img', { class: `example ${cls}`, src, alt: '鏈鋸人花束範例', draggable: 'false' });
+  img.addEventListener('click', () => img.classList.toggle('zoom'));
+  return img;
+}
+
+export function showTutorialIntro(parent: HTMLElement, example: string, start: () => void): void {
   const pages: (Node | string)[][] = [
     [
-      el('p', {}, '歡迎來到安妮花店！我是這裡的店長。'),
-      el('p', {}, '最近有一部動漫很紅，很多男孩子跑來店裡，指定要劇中那束花，想送給心儀的女孩。'),
+      el('div', { class: 'owner-split' }, [
+        el('div', {}, [
+          el('p', {}, '歡迎來到安妮花店！我是這裡的店長。'),
+          el('p', {}, '最近很多人指定一部動漫主角買給喜歡的女孩子的花，你知道的，就是會變成鏈鋸的那個男生！雖然聽起來很恐怖，但那束花真的很不錯呢。'),
+        ]),
+        exampleImage(example),
+      ]),
     ],
     [
       el('p', {}, '今天就由你來做做看吧！花材和包裝我都幫你準備好了：'),
@@ -77,21 +89,17 @@ const count = (wb: Workbench, flowerId: string, colorId?: string) =>
 const STEPS: CoachStep[] = [
   {
     role: 'main',
-    text: (wb) => `主花是花束的主角。把「白色非洲菊」拖到花束上，放 3 或 5 朵（奇數枝看起來比較自然）。　${Math.min(3, count(wb, 'gerbera', 'white'))} / 3`,
+    text: () => '主花是花束的主角。把「白色非洲菊」拖到花束上，放 3 朵以上的奇數枝，看起來比較自然。',
     done: (wb) => { const n = count(wb, 'gerbera', 'white'); return n >= 3 && n % 2 === 1; },
   },
   {
     role: 'filler',
-    text: (wb) => {
-      const have = [['alstroemeria', 'pink', '粉色六出花'], ['sprayRose', 'pink', '粉色多頭玫瑰'], ['delphinium', 'lightblue', '淺藍飛燕草']]
-        .map(([f, c, n]) => `${count(wb, f, c) ? '✓' : '・'}${n}`);
-      return `接著加配花，填在主花之間，每種 1 到 2 枝：　${have.join('　')}`;
-    },
+    text: () => '接著加配花：粉色六出花、粉色多頭玫瑰和淺藍飛燕草，每種至少 1 枝，填在主花之間。',
     done: (wb) => count(wb, 'alstroemeria', 'pink') > 0 && count(wb, 'sprayRose', 'pink') > 0 && count(wb, 'delphinium', 'lightblue') > 0,
   },
   {
     role: 'leaf',
-    text: (wb) => `最後是葉材。把「南天竹」放在花束外圍，至少 2 枝，讓花束更有層次。　${Math.min(2, count(wb, 'nandina'))} / 2`,
+    text: () => '最後是葉材。把「南天竹」放在花束外圍，至少 2 枝，讓花束更有層次。',
     done: (wb) => count(wb, 'nandina') >= 2,
   },
   {
@@ -109,6 +117,11 @@ export class TutorialCoach {
   private i = 0;
   private shown = -1;
   private box = el('div', { class: 'coach' });
+  private text = el('p', {});
+
+  constructor(example: string) {
+    this.box.append(ownerAvatar(), this.text, exampleImage(example, 'coach-example'));
+  }
 
   attach(wb: Workbench): void {
     wb.overlay.append(this.box);
@@ -128,7 +141,7 @@ export class TutorialCoach {
     // Switch the palette tab only when the step changes, so the player can still browse.
     if (this.shown !== this.i && step.role) wb.showRole(step.role);
     this.shown = this.i;
-    this.box.replaceChildren(ownerAvatar(), el('p', {}, step.text(wb)));
+    this.text.textContent = step.text(wb);
     this.box.dataset.step = String(this.i);
   }
 }
