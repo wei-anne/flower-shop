@@ -181,13 +181,13 @@ try {
   await clickBtn('看看示範');
   await g.waitForSelector('.coach');
   const stemCount = () => g.$eval('.tools .count', (e) => parseInt(e.textContent, 10));
-  (await stemCount()) === 24 ? ok('tutorial preloads the owner\'s 24-stem demo bouquet') : fail(`preset count ${await stemCount()}`);
+  (await stemCount()) === 25 ? ok('tutorial preloads the owner\'s 25-stem demo bouquet') : fail(`preset count ${await stemCount()}`);
   (await coachStep()) === '0' ? ok('coach explains the demo bouquet') : fail(`coach step ${await coachStep()}`);
   (await g.$('.owner-example')) ? fail('example image should be gone') : ok('no separate example image');
   await clickBtn('清空', '.tools');
   (await stemCount()) === 0 ? ok('demo bouquet can be cleared') : fail(`after clear ${await stemCount()}`);
   await clickBtn('恢復示範', '.tools');
-  (await stemCount()) === 24 ? ok('恢復示範 brings the demo back') : fail(`after restore ${await stemCount()}`);
+  (await stemCount()) === 25 ? ok('恢復示範 brings the demo back') : fail(`after restore ${await stemCount()}`);
   await g.screenshot({ path: '.shots/g-tutorial-arrange.png' });
   (await g.evaluate(() => [...document.querySelectorAll('.top-actions .btn')].some((b) => b.textContent === '回到店裡')))
     ? fail('tutorial should not offer leaving') : ok('tutorial has no leave button');
@@ -255,7 +255,7 @@ try {
   await g.waitForSelector('.work-item');
   await g.click('.work-item');
   await g.waitForSelector('.wb.mode-order');
-  (await g.$eval('.count', (e) => parseInt(e.textContent))) === 24 ? ok('starting from a past work loads its 24 stems') : fail('work not loaded');
+  (await g.$eval('.count', (e) => parseInt(e.textContent))) === 25 ? ok('starting from a past work loads its 25 stems') : fail('work not loaded');
   await clickBtn('下一步', '.top-actions');
   await g.waitForSelector('.wrap-item');
   await clickBtn('完成花束', '.top-actions');
