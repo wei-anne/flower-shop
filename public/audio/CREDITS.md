@@ -7,7 +7,7 @@
 2. 在 `manifest.json` 登記，例如 `{ "doorbell": "doorbell.mp3", "bgm_shop": "shop.mp3" }`。
 3. 在下面記錄來源網址與授權。
 
-可替換的名稱：click、pickup、drop、paper、ribbon、sparkle、levelup、doorbell、bookOpen、page、
+可替換的名稱：click、pickup、drop、paper、ribbon、sparkle、levelup、doorbell、bookOpen、bookClose、page、
 score_okay、score_satisfied、score_delighted、score_masterpiece、ambience、bgm_shop、bgm_workbench。
 
 | 檔案 | 來源 | 授權 |

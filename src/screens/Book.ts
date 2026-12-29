@@ -181,7 +181,7 @@ export class Book {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    audio.play('page', { rate: 0.8, gain: 0.8 });
+    audio.play('bookClose');
     this.root.classList.add('closing');
     this.book.removeEventListener('pointerdown', this.onDown);
     window.removeEventListener('keydown', this.onKey);

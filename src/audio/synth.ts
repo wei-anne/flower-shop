@@ -119,22 +119,48 @@ function pageFlip(dst: Mono, at: number, amp: number, seed: number, dur = 0.42):
   mixInto(dst, flap, at + dur * 0.72, amp * 1.4);
 }
 
+/**
+ * A slow turn of an old, soft sheet of paper (or a newspaper): a gentle
+ * rustle that swells and settles, with sparse papery crackle and no swish.
+ */
+function paperTurn(dst: Mono, at: number, amp: number, seed: number, dur = 0.7): void {
+  const body = biquad(biquad(noise(dur, seed), 'bp', (t) => 900 + 900 * Math.sin((Math.PI * t) / dur), 0.6), 'lp', 2600);
+  const rng = mulberry32(seed + 3);
+  let g = 1, gi = -1;
+  shape(body, (t) => {
+    const k = Math.floor(t * 90);
+    if (k !== gi) { gi = k; g = 0.55 + rng() * 0.45; }
+    const u = t / dur;
+    return g * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 1.6;
+  });
+  mixInto(dst, body, at, amp);
+  // Fibres crackling as the sheet bends.
+  for (let k = 0; k < 14; k++) {
+    const d = 0.006 + rng() * 0.018;
+    const c = shape(biquad(noise(d, seed + 20 + k), 'bp', 1800 + rng() * 2400, 1.8), ad(0.001, d / 3));
+    mixInto(dst, c, at + dur * (0.15 + rng() * 0.7), amp * (0.25 + rng() * 0.35));
+  }
+  // The sheet settling onto the others.
+  const land = shape(biquad(noise(0.12, seed + 9), 'lp', 600), ad(0.01, 0.04));
+  mixInto(dst, land, at + dur * 0.86, amp * 0.7);
+}
+
 const midi = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 export type Cue =
   | 'click' | 'pickup' | 'drop' | 'paper' | 'ribbon' | 'sparkle' | 'levelup'
-  | 'doorbell' | 'bookOpen' | 'page'
+  | 'doorbell' | 'bookOpen' | 'bookClose' | 'page'
   | 'score_okay' | 'score_satisfied' | 'score_delighted' | 'score_masterpiece';
 
 export const CUES: Cue[] = [
-  'click', 'pickup', 'drop', 'paper', 'ribbon', 'sparkle', 'levelup', 'doorbell', 'bookOpen', 'page',
+  'click', 'pickup', 'drop', 'paper', 'ribbon', 'sparkle', 'levelup', 'doorbell', 'bookOpen', 'bookClose', 'page',
   'score_okay', 'score_satisfied', 'score_delighted', 'score_masterpiece',
 ];
 
 /** How much of each cue goes to the shared reverb. */
 export const CUE_WET: Record<Cue, number> = {
   click: 0.12, pickup: 0.08, drop: 0.08, paper: 0.12, ribbon: 0.12, sparkle: 0.45, levelup: 0.5,
-  doorbell: 0.4, bookOpen: 0.3, page: 0.15,
+  doorbell: 0.4, bookOpen: 0.22, bookClose: 0.25, page: 0.15,
   score_okay: 0.4, score_satisfied: 0.4, score_delighted: 0.45, score_masterpiece: 0.5,
 };
 
@@ -204,25 +230,43 @@ export function synthCue(cue: Cue): Mono {
       return normalize(x, 0.42);
     }
     case 'bookOpen': {
-      // Leather cover creak, a flurry of pages, a soft landing and a glimmer.
-      const len = 2.0;
+      // A soft leather cover lifting, then old pages leafing slowly open.
+      const len = 2.3;
       const x = samples(len);
-      const creak = biquad(noise(0.55, 71), 'bp', (t) => 320 + 260 * t, 7);
-      const rng = mulberry32(72);
-      let j = 1, ji = -1;
-      shape(creak, (t) => {
-        const k = Math.floor(t * 38);
-        if (k !== ji) { ji = k; j = 0.3 + rng() * 0.7; }
-        return j * Math.sin((Math.PI * t) / 0.55);
-      });
-      mixInto(x, creak, 0, 1.6);
-      const flips = [0.42, 0.66, 0.84, 0.98, 1.1, 1.2];
-      flips.forEach((t, i) => pageFlip(x, t, 0.9 - i * 0.11, 80 + i, 0.32 - i * 0.025));
-      const land = shape(biquad(noise(0.25, 90), 'lp', 380), ad(0.006, 0.06));
-      mixInto(x, land, 1.48, 1.3);
-      [2093, 2637, 3136, 4186].forEach((f, i) => bell(x, 1.2 + i * 0.09, f, 0.07, 0.4));
-      shimmer(x, 1.15, 0.8, 0.05, 95);
-      return normalize(x, 0.5);
+      const lift = shape(biquad(noise(0.5, 71), 'lp', 420), (t) => Math.sin((Math.PI * t) / 0.5) ** 2);
+      mixInto(x, lift, 0, 0.7);
+      const creak = biquad(noise(0.4, 72), 'bp', (t) => 260 + 120 * t, 5);
+      shape(creak, (t) => 0.5 * Math.sin((Math.PI * t) / 0.4));
+      mixInto(x, creak, 0.05, 0.6);
+      paperTurn(x, 0.32, 1, 80, 0.78);
+      paperTurn(x, 0.95, 0.65, 81, 0.62);
+      paperTurn(x, 1.42, 0.4, 82, 0.55);
+      [2093, 2637, 3136].forEach((f, i) => bell(x, 1.25 + i * 0.12, f, 0.035, 0.45));
+      return normalize(x, 0.42);
+    }
+    case 'bookClose': {
+      // A heavy hardback shutting: a puff of air, then a deep, soft thud.
+      const len = 0.9;
+      const x = samples(len);
+      const air = biquad(noise(0.2, 141), 'lp', (t) => 300 + 1200 * (t / 0.2));
+      shape(air, (t) => (t / 0.2) ** 2);
+      mixInto(x, air, 0, 0.35);
+      const th = samples(0.5);
+      let ph = 0;
+      for (let i = 0; i < th.length; i++) {
+        const t = i / SR;
+        ph += (2 * Math.PI * (52 + 46 * Math.exp(-t / 0.03))) / SR;
+        th[i] = Math.sin(ph) * Math.exp(-t / 0.09) * Math.min(1, t / 0.002);
+      }
+      mixInto(x, th, 0.19, 1);
+      const slap = shape(biquad(noise(0.2, 142), 'lp', 900), ad(0.002, 0.03));
+      mixInto(x, slap, 0.19, 0.6);
+      const knock = samples(0.15);
+      for (let i = 0; i < knock.length; i++) knock[i] = Math.sin((2 * Math.PI * 190 * i) / SR) * Math.exp(-i / SR / 0.035);
+      mixInto(x, knock, 0.19, 0.25);
+      const settle = shape(biquad(noise(0.25, 143), 'bp', 1200, 0.8), ad(0.02, 0.06));
+      mixInto(x, settle, 0.24, 0.12);
+      return normalize(x, 0.55);
     }
     case 'doorbell': {
       // A small brass shop bell on a spring: several quick strikes, two bells.
