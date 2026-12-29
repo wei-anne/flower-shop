@@ -1,5 +1,5 @@
 import type { RibbonDef, WrapDef } from '../data/wrapping';
-import { Svg, fmt as F, type Stop } from './svg';
+import { Svg, fmt as F } from './svg';
 
 export interface BouquetBounds {
   minX: number;
@@ -12,97 +12,188 @@ export interface BouquetBounds {
 export const STAGE_W = 1920;
 export const STAGE_H = 1080;
 
-/** Paper fill + texture overlay for a given wrap style. */
-function paper(s: Svg, w: WrapDef, y0: number, y1: number, shade = 0): { fill: string; overlay?: string; opacity: number } {
-  const [base, hi, lo] = w.palette;
-  const stops: Stop[] = [
-    [0, hi],
-    [0.55 - shade * 0.2, base],
-    [1, lo],
-  ];
-  const fill = s.linear(0, y0, 0, y1, stops);
-  let overlay: string | undefined;
-  if (w.style === 'embossed') {
-    const id = s.id('p');
-    s.addDef(
-      `<pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#000" fill-opacity="0.07"/><circle cx="5.5" cy="5.5" r="0.9" fill="#fff" fill-opacity="0.5"/></pattern>`,
-    );
-    overlay = `url(#${id})`;
-  } else if (w.style === 'tissue') {
-    const id = s.id('p');
-    s.addDef(
-      `<pattern id="${id}" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(18)"><path d="M0 12C15 9 30 16 60 11M0 33C20 30 40 38 60 31M0 50C18 53 42 46 60 52" stroke="#fff" stroke-opacity="0.35" fill="none" stroke-width="1"/></pattern>`,
-    );
-    overlay = `url(#${id})`;
-  } else if (w.style === 'lace') {
-    const id = s.id('p');
-    s.addDef(
-      `<pattern id="${id}" width="64" height="64" patternUnits="userSpaceOnUse">` +
-        `<g fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.1">` +
-        `<circle cx="16" cy="16" r="4"/><path d="M16 8C19 11 19 13 16 12C13 13 13 11 16 8ZM24 16C21 19 19 19 20 16C19 13 21 13 24 16ZM16 24C13 21 13 19 16 20C19 19 19 21 16 24ZM8 16C11 13 13 13 12 16C13 19 11 19 8 16Z"/>` +
-        `<path d="M22 22C30 30 36 34 44 36C50 38 54 44 52 50M44 36C46 30 52 28 56 30M36 44C32 48 34 54 38 56"/>` +
-        `<circle cx="48" cy="48" r="2.4"/><circle cx="56" cy="30" r="1.6"/><circle cx="38" cy="56" r="1.6"/>` +
-        `</g><g fill="#ffffff" fill-opacity="0.12"><circle cx="16" cy="16" r="7"/></g></pattern>`,
-    );
-    overlay = `url(#${id})`;
-  } else if (w.style === 'cellophane') {
-    const id = s.id('p');
-    s.addDef(
-      `<pattern id="${id}" width="180" height="180" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><rect x="20" width="10" height="180" fill="#fff" fill-opacity="0.35"/><rect x="42" width="3" height="180" fill="#fff" fill-opacity="0.5"/><rect x="120" width="22" height="180" fill="#fff" fill-opacity="0.12"/></pattern>`,
-    );
-    overlay = `url(#${id})`;
-  } else if (w.style === 'frosted') {
-    const id = s.id('p');
-    s.addDef(
-      `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff" fill-opacity="0.14"/><circle cx="1" cy="3" r="0.7" fill="#fff" fill-opacity="0.25"/></pattern>`,
-    );
-    overlay = `url(#${id})`;
+// ---------------------------------------------------------------- colour helpers
+
+function hex(c: string): [number, number, number] {
+  const n = parseInt(c.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mix(a: string, b: string, t: number): string {
+  const A = hex(a), B = hex(b);
+  const k = Math.min(1, Math.max(0, t));
+  const c = A.map((v, i) => Math.round(v + (B[i] - v) * k));
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+function luminance(c: string): number {
+  const [r, g, b] = hex(c);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+/**
+ * Shadow tone for a paper: never neutral black on light paper (that reads as
+ * dirt), but a deeper, slightly warm version of the paper's own shadow colour.
+ */
+function shadowTone(w: { palette: [string, string, string] }): string {
+  const lo = w.palette[2];
+  return luminance(w.palette[0]) < 0.35 ? '#000000' : mix(lo, '#5b4a36', 0.45);
+}
+
+// ---------------------------------------------------------------- paper
+
+interface Sheet {
+  d: string;
+  /** Top (free) edge of the sheet, where the paper rolls over. */
+  rim: string;
+  /** Curvature axis: shaded at x1, lit through the middle, shaded toward x2. */
+  curl: { x1: number; x2: number; y: number };
+  /** Soft creases, each from (x0,y0) to (x1,y1) with a bend control offset. */
+  creases: [number, number, number, number, number][];
+  y0: number;
+  y1: number;
+  /** 0..1, slightly deepens the whole sheet (sheets further back). */
+  shade?: number;
+}
+
+function paperPattern(s: Svg, w: WrapDef): string | undefined {
+  const id = s.id('p');
+  const lo = w.palette[2];
+  switch (w.style) {
+    case 'embossed':
+      s.addDef(
+        `<pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.3" fill="${lo}" fill-opacity="0.22"/><circle cx="2" cy="2" r="1" fill="#fff" fill-opacity="0.7"/><circle cx="7" cy="7" r="1.3" fill="${lo}" fill-opacity="0.22"/><circle cx="6.5" cy="6.5" r="1" fill="#fff" fill-opacity="0.7"/></pattern>`,
+      );
+      return `url(#${id})`;
+    case 'tissue':
+      s.addDef(
+        `<pattern id="${id}" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(18)"><path d="M0 14C20 10 45 19 90 12M0 40C30 36 60 46 90 38M0 70C26 74 62 64 90 72" stroke="#fff" stroke-opacity="0.45" fill="none" stroke-width="1.2"/><path d="M0 26C24 23 50 30 90 25M0 56C30 59 58 52 90 57" stroke="${lo}" stroke-opacity="0.18" fill="none" stroke-width="1"/></pattern>`,
+      );
+      return `url(#${id})`;
+    case 'lace':
+      s.addDef(
+        `<pattern id="${id}" width="64" height="64" patternUnits="userSpaceOnUse">` +
+          `<g fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.1">` +
+          `<circle cx="16" cy="16" r="4"/><path d="M16 8C19 11 19 13 16 12C13 13 13 11 16 8ZM24 16C21 19 19 19 20 16C19 13 21 13 24 16ZM16 24C13 21 13 19 16 20C19 19 19 21 16 24ZM8 16C11 13 13 13 12 16C13 19 11 19 8 16Z"/>` +
+          `<path d="M22 22C30 30 36 34 44 36C50 38 54 44 52 50M44 36C46 30 52 28 56 30M36 44C32 48 34 54 38 56"/>` +
+          `<circle cx="48" cy="48" r="2.4"/><circle cx="56" cy="30" r="1.6"/><circle cx="38" cy="56" r="1.6"/>` +
+          `</g><g fill="#ffffff" fill-opacity="0.14"><circle cx="16" cy="16" r="7"/></g></pattern>`,
+      );
+      return `url(#${id})`;
+    case 'cellophane':
+      s.addDef(
+        `<pattern id="${id}" width="220" height="220" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><rect x="20" width="14" height="220" fill="#fff" fill-opacity="0.3"/><rect x="44" width="3" height="220" fill="#fff" fill-opacity="0.55"/><rect x="140" width="30" height="220" fill="#fff" fill-opacity="0.1"/></pattern>`,
+      );
+      return `url(#${id})`;
+    case 'frosted':
+      s.addDef(
+        `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff" fill-opacity="0.16"/><circle cx="1" cy="3" r="0.7" fill="#fff" fill-opacity="0.3"/></pattern>`,
+      );
+      return `url(#${id})`;
+    default:
+      return undefined;
   }
-  return { fill, overlay, opacity: w.opacity };
 }
 
-interface Curl {
-  /** Gradient axis across the sheet: dark at x1, lit toward the middle, shaded again at x2. */
-  x1: number;
-  x2: number;
-  y: number;
+/** Multiply-blended paper grain: fine fibres plus gentle large-scale mottling. */
+function grainFilter(s: Svg, seed: number): string {
+  const id = s.id('n');
+  s.addDef(
+    `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">` +
+      `<feTurbulence type="fractalNoise" baseFrequency="0.85 0.55" numOctaves="2" seed="${seed}" result="fine"/>` +
+      `<feColorMatrix in="fine" type="saturate" values="0" result="fg"/>` +
+      `<feComponentTransfer in="fg" result="fibres"><feFuncR type="linear" slope="0.16" intercept="0.86"/><feFuncG type="linear" slope="0.16" intercept="0.86"/><feFuncB type="linear" slope="0.16" intercept="0.86"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer>` +
+      `<feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="2" seed="${seed + 7}" result="big"/>` +
+      `<feColorMatrix in="big" type="saturate" values="0" result="bg"/>` +
+      `<feComponentTransfer in="bg" result="mottle"><feFuncR type="linear" slope="0.14" intercept="0.9"/><feFuncG type="linear" slope="0.14" intercept="0.9"/><feFuncB type="linear" slope="0.14" intercept="0.9"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer>` +
+      `<feBlend in="fibres" in2="mottle" mode="multiply"/>` +
+      `</filter>`,
+  );
+  return `url(#${id})`;
 }
 
-function sheet(s: Svg, d: string, w: WrapDef, y0: number, y1: number, rimD: string, curl: Curl, shade = 0): void {
-  const p = paper(s, w, y0, y1, shade);
+function drawSheet(s: Svg, sh: Sheet, w: WrapDef): void {
+  const [base, hi, lo] = w.palette;
+  const tone = shadowTone(w);
+  const dark = luminance(base) < 0.35;
+  const k = Math.max(0.4, w.opacity);
   const clip = s.id('c');
-  s.addDef(`<clipPath id="${clip}"><path d="${d}"/></clipPath>`);
-  const dark = w.palette[2];
-  const light = w.palette[1];
-  const k = Math.max(0.45, w.opacity);
-  // Each sheet casts its own shadow onto whatever lies behind it.
-  s.open('g', { filter: s.shadow(5, 8, 0.32 * k) });
-  s.open('g', { opacity: p.opacity });
-  s.path(d, { fill: p.fill });
-  if (p.overlay) s.path(d, { fill: p.overlay });
+  s.addDef(`<clipPath id="${clip}"><path d="${sh.d}"/></clipPath>`);
+
+  // Cast shadow onto whatever lies behind, in the paper's own shadow tone.
+  s.path(sh.d, {
+    fill: tone,
+    'fill-opacity': (dark ? 0.45 : 0.2) * k,
+    transform: 'translate(4 9)',
+    filter: s.blur(9),
+  });
+
+  // Body: top lit, deepening toward the gathered base.
+  const body = s.linear(0, sh.y0, 0, sh.y1, [
+    [0, mix(base, hi, 0.7)],
+    [0.5, mix(base, lo, (sh.shade ?? 0) * 0.25)],
+    [1, mix(base, lo, 0.55 + (sh.shade ?? 0) * 0.2)],
+  ]);
+  s.open('g', { opacity: w.opacity });
+  s.path(sh.d, { fill: body });
+  const pat = paperPattern(s, w);
+  if (pat) s.path(sh.d, { fill: pat });
   s.close('g');
-  s.close('g');
+
   s.open('g', { 'clip-path': `url(#${clip})` });
-  // Curvature: paper bends, so light falls off toward the folds.
-  s.path(d, {
-    fill: s.linear(curl.x1, curl.y, curl.x2, curl.y, [
-      [0, '#000', 0.16 * k],
-      [0.25, '#000', 0.04 * k],
-      [0.55, light, 0.28 * k],
-      [0.85, '#000', 0.06 * k],
-      [1, '#000', 0.2 * k],
+  // Curvature: paper bends, light falls off toward both folds.
+  s.path(sh.d, {
+    fill: s.linear(sh.curl.x1, sh.curl.y, sh.curl.x2, sh.curl.y, [
+      [0, tone, 0.2 * k],
+      [0.22, tone, 0.05 * k],
+      [0.5, hi, 0.35 * k],
+      [0.78, tone, 0.04 * k],
+      [1, tone, 0.18 * k],
     ]),
   });
-  // Soft shade just inside the top edge, where the paper rolls over.
-  s.path(rimD, { fill: 'none', stroke: dark, 'stroke-opacity': 0.22 * k, 'stroke-width': 18, transform: 'translate(0 9)' });
-  s.path(rimD, { fill: 'none', stroke: light, 'stroke-opacity': 0.95, 'stroke-width': 5 });
+  // Creases: a soft shadow valley with a crisp highlight ridge beside it.
+  const blur = s.blur(3.5);
+  for (const [x0, y0, x1, y1, bend] of sh.creases) {
+    const mx = (x0 + x1) / 2 + bend;
+    const my = (y0 + y1) / 2;
+    const d = `M${F(x0)} ${F(y0)}Q${F(mx)} ${F(my)} ${F(x1)} ${F(y1)}`;
+    s.path(d, { fill: 'none', stroke: tone, 'stroke-opacity': 0.16 * k, 'stroke-width': 12, 'stroke-linecap': 'round', filter: blur });
+    s.path(d, { fill: 'none', stroke: hi, 'stroke-opacity': 0.6 * k, 'stroke-width': 1.6, 'stroke-linecap': 'round', transform: 'translate(-3 0)' });
+  }
+  // Rolled top edge: soft shade under the roll, bright lip on top.
+  s.path(sh.rim, { fill: 'none', stroke: tone, 'stroke-opacity': 0.16 * k, 'stroke-width': 16, transform: 'translate(0 10)', filter: s.blur(5) });
+  s.path(sh.rim, { fill: 'none', stroke: hi, 'stroke-opacity': 0.9, 'stroke-width': 3, 'stroke-linecap': 'round', transform: 'translate(0 2)' });
   s.close('g');
-  s.path(d, { fill: 'none', stroke: dark, 'stroke-opacity': w.style === 'cellophane' ? 0.6 : 0.35, 'stroke-width': 1.2, 'stroke-linejoin': 'round' });
+
+  // Fine outline so overlapping sheets separate cleanly.
+  s.path(sh.d, {
+    fill: 'none',
+    stroke: dark ? hi : lo,
+    'stroke-opacity': w.style === 'cellophane' ? 0.7 : dark ? 0.35 : 0.45,
+    'stroke-width': 1.1,
+    'stroke-linejoin': 'round',
+  });
   if (w.style === 'lace') {
-    // Scalloped embroidered edge.
-    s.path(rimD, { fill: 'none', stroke: '#ffffff', 'stroke-width': 7, 'stroke-dasharray': '0 11', 'stroke-linecap': 'round', 'stroke-opacity': 0.9 });
+    s.path(sh.rim, { fill: 'none', stroke: '#ffffff', 'stroke-width': 8, 'stroke-dasharray': '0 12', 'stroke-linecap': 'round', 'stroke-opacity': 0.95 });
   }
 }
+
+/** Applies grain once over the union of all sheets (cheaper than per sheet). */
+function drawGrain(s: Svg, sheets: Sheet[], w: WrapDef, seed: number): void {
+  if (w.style === 'cellophane') return;
+  const clip = s.id('c');
+  s.addDef(`<clipPath id="${clip}">${sheets.map((sh) => `<path d="${sh.d}"/>`).join('')}</clipPath>`);
+  s.raw(
+    `<g clip-path="url(#${clip})" style="mix-blend-mode:multiply" opacity="${F(w.opacity * (luminance(w.palette[0]) < 0.35 ? 0.5 : 1))}"><rect x="0" y="0" width="${STAGE_W}" height="${STAGE_H}" filter="${grainFilter(s, seed)}"/></g>`,
+  );
+}
+
+/** Scale a path around a point and rotate it slightly: used for inner paper layers. */
+function layerTransform(cx: number, cy: number, scale: number, deg: number): string {
+  return `translate(${F(cx)} ${F(cy)}) rotate(${F(deg)}) scale(${F(scale)}) translate(${F(-cx)} ${F(-cy)})`;
+}
+
+// ---------------------------------------------------------------- back sheets
 
 export function wrapBackSvg(b: BouquetBounds, w: WrapDef): string {
   const s = new Svg(STAGE_W, STAGE_H);
@@ -112,30 +203,66 @@ export function wrapBackSvg(b: BouquetBounds, w: WrapDef): string {
   const top = Math.max(120, b.minY - 40);
   const h = ty - top;
   const cx = (L + R) / 2;
-  // Left-back sheet: a tall cone leaning left, top edge sloping down to the right.
+
   const aTop = { x: L + 50, y: top };
   const aEnd = { x: cx + 70, y: top + h * 0.12 };
-  const dA =
-    `M${F(tx - 10)} ${F(ty + 30)}` +
-    `C${F(tx - 120)} ${F(ty - h * 0.25)} ${F(L - 10)} ${F(top + h * 0.55)} ${F(L)} ${F(top + h * 0.3)}` +
-    `Q${F(L + 4)} ${F(top + 30)} ${F(aTop.x)} ${F(aTop.y)}` +
-    `C${F(aTop.x + 120)} ${F(top + 10)} ${F(aEnd.x - 80)} ${F(aEnd.y - 20)} ${F(aEnd.x)} ${F(aEnd.y)}` +
-    `C${F(aEnd.x - 20)} ${F(ty - h * 0.4)} ${F(tx + 40)} ${F(ty - 60)} ${F(tx + 40)} ${F(ty + 30)}Z`;
-  const rimA = `M${F(L)} ${F(top + h * 0.3)}Q${F(L + 4)} ${F(top + 30)} ${F(aTop.x)} ${F(aTop.y)}C${F(aTop.x + 120)} ${F(top + 10)} ${F(aEnd.x - 80)} ${F(aEnd.y - 20)} ${F(aEnd.x)} ${F(aEnd.y)}`;
-  sheet(s, dA, w, top, ty + 30, rimA, { x1: L, x2: aEnd.x + 40, y: top + h * 0.4 });
-  // Right-back sheet: lower, leaning right, curling outward at its corner.
+  const A: Sheet = {
+    d:
+      `M${F(tx - 10)} ${F(ty + 30)}` +
+      `C${F(tx - 120)} ${F(ty - h * 0.25)} ${F(L - 10)} ${F(top + h * 0.55)} ${F(L)} ${F(top + h * 0.3)}` +
+      `Q${F(L + 4)} ${F(top + 30)} ${F(aTop.x)} ${F(aTop.y)}` +
+      `C${F(aTop.x + 120)} ${F(top + 10)} ${F(aEnd.x - 80)} ${F(aEnd.y - 20)} ${F(aEnd.x)} ${F(aEnd.y)}` +
+      // Rounded tip: the paper edge rolls over instead of ending in a cut corner.
+      `Q${F(aEnd.x + 34)} ${F(aEnd.y + 12)} ${F(aEnd.x + 22)} ${F(aEnd.y + 70)}` +
+      `C${F(aEnd.x + 4)} ${F(ty - h * 0.4)} ${F(tx + 40)} ${F(ty - 60)} ${F(tx + 40)} ${F(ty + 30)}Z`,
+    rim: `M${F(L)} ${F(top + h * 0.3)}Q${F(L + 4)} ${F(top + 30)} ${F(aTop.x)} ${F(aTop.y)}C${F(aTop.x + 120)} ${F(top + 10)} ${F(aEnd.x - 80)} ${F(aEnd.y - 20)} ${F(aEnd.x)} ${F(aEnd.y)}Q${F(aEnd.x + 34)} ${F(aEnd.y + 12)} ${F(aEnd.x + 22)} ${F(aEnd.y + 70)}`,
+    curl: { x1: L, x2: aEnd.x + 40, y: top + h * 0.4 },
+    creases: [
+      [tx - 6, ty + 10, L + 70, top + 40, -30],
+      [tx + 10, ty, (aTop.x + aEnd.x) / 2 + 20, top + 30, 20],
+    ],
+    y0: top,
+    y1: ty + 30,
+  };
+
   const bTop = { x: R - 30, y: top + h * 0.16 };
   const bStart = { x: cx - 60, y: top + h * 0.26 };
-  const dB =
-    `M${F(tx - 40)} ${F(ty + 30)}` +
-    `C${F(tx - 50)} ${F(ty - 80)} ${F(bStart.x + 20)} ${F(ty - h * 0.45)} ${F(bStart.x)} ${F(bStart.y)}` +
-    `C${F(bStart.x + 110)} ${F(bStart.y - 40)} ${F(bTop.x - 120)} ${F(bTop.y - 10)} ${F(bTop.x)} ${F(bTop.y)}` +
-    `Q${F(R + 16)} ${F(bTop.y + 30)} ${F(R)} ${F(top + h * 0.45)}` +
-    `C${F(R + 10)} ${F(ty - h * 0.2)} ${F(tx + 120)} ${F(ty - 60)} ${F(tx + 20)} ${F(ty + 30)}Z`;
-  const rimB = `M${F(bStart.x)} ${F(bStart.y)}C${F(bStart.x + 110)} ${F(bStart.y - 40)} ${F(bTop.x - 120)} ${F(bTop.y - 10)} ${F(bTop.x)} ${F(bTop.y)}Q${F(R + 16)} ${F(bTop.y + 30)} ${F(R)} ${F(top + h * 0.45)}`;
-  sheet(s, dB, w, top, ty + 30, rimB, { x1: R, x2: bStart.x - 40, y: top + h * 0.4 }, 1);
+  const B: Sheet = {
+    d:
+      `M${F(tx - 40)} ${F(ty + 30)}` +
+      `C${F(tx - 50)} ${F(ty - 80)} ${F(bStart.x - 10)} ${F(ty - h * 0.45)} ${F(bStart.x - 16)} ${F(bStart.y + 64)}` +
+      `Q${F(bStart.x - 26)} ${F(bStart.y + 10)} ${F(bStart.x)} ${F(bStart.y)}` +
+      `C${F(bStart.x + 110)} ${F(bStart.y - 40)} ${F(bTop.x - 120)} ${F(bTop.y - 10)} ${F(bTop.x)} ${F(bTop.y)}` +
+      `Q${F(R + 16)} ${F(bTop.y + 30)} ${F(R)} ${F(top + h * 0.45)}` +
+      `C${F(R + 10)} ${F(ty - h * 0.2)} ${F(tx + 120)} ${F(ty - 60)} ${F(tx + 20)} ${F(ty + 30)}Z`,
+    rim: `M${F(bStart.x - 16)} ${F(bStart.y + 64)}Q${F(bStart.x - 26)} ${F(bStart.y + 10)} ${F(bStart.x)} ${F(bStart.y)}C${F(bStart.x + 110)} ${F(bStart.y - 40)} ${F(bTop.x - 120)} ${F(bTop.y - 10)} ${F(bTop.x)} ${F(bTop.y)}Q${F(R + 16)} ${F(bTop.y + 30)} ${F(R)} ${F(top + h * 0.45)}`,
+    curl: { x1: R, x2: bStart.x - 40, y: top + h * 0.4 },
+    creases: [
+      [tx, ty + 10, R - 60, bTop.y + 30, 34],
+      [tx - 10, ty, (bStart.x + bTop.x) / 2, bStart.y - 10, -16],
+    ],
+    y0: top,
+    y1: ty + 30,
+    shade: 0.6,
+  };
+
+  // Inner layers peeking out behind each sheet: a second paper, slightly
+  // larger and turned, so the wrap reads as layered rather than one flat cut.
+  const innerA: Sheet = { ...A, creases: [], shade: 0.9, d: A.d, rim: A.rim };
+  const innerB: Sheet = { ...B, creases: [], shade: 1, d: B.d, rim: B.rim };
+  s.open('g', { transform: layerTransform(tx, ty + 30, 1.05, -4) });
+  drawSheet(s, innerA, w);
+  s.close('g');
+  s.open('g', { transform: layerTransform(tx, ty + 30, 1.04, 4) });
+  drawSheet(s, innerB, w);
+  s.close('g');
+  drawSheet(s, A, w);
+  drawSheet(s, B, w);
+  drawGrain(s, [A, B], w, 11);
   return s.toString();
 }
+
+// ---------------------------------------------------------------- front sheets
 
 export function wrapFrontSvg(b: BouquetBounds, w: WrapDef, r: RibbonDef): string {
   const s = new Svg(STAGE_W, STAGE_H);
@@ -143,74 +270,212 @@ export function wrapFrontSvg(b: BouquetBounds, w: WrapDef, r: RibbonDef): string
   const halfW = Math.max(150, (b.maxX - b.minX) / 2);
   const L = tx - halfW * 0.82;
   const R = tx + halfW * 0.82;
-  // Sleeve below the tie.
-  const dS = `M${F(tx - 78)} ${F(ty + 10)}C${F(tx - 70)} ${F(ty + 120)} ${F(tx - 58)} ${F(ty + 200)} ${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}C${F(tx + 58)} ${F(ty + 200)} ${F(tx + 70)} ${F(ty + 120)} ${F(tx + 78)} ${F(ty + 10)}Z`;
-  sheet(s, dS, w, ty, ty + 270, `M${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}`, { x1: tx - 80, x2: tx + 80, y: ty + 100 }, 1);
-  for (const k of [-30, 8, 34]) {
-    s.path(`M${F(tx + k)} ${F(ty + 20)}Q${F(tx + k * 0.8 + 6)} ${F(ty + 140)} ${F(tx + k * 0.6)} ${F(ty + 258)}`, {
-      stroke: w.palette[2], 'stroke-opacity': 0.4, 'stroke-width': 2, fill: 'none',
-    });
-  }
-  // Front-left fold.
-  const dL =
-    `M${F(tx + 40)} ${F(ty + 60)}` +
-    `C${F(tx - 30)} ${F(ty + 10)} ${F(L - 10)} ${F(ty - 70)} ${F(L - 30)} ${F(ty - 170)}` +
-    `C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}` +
-    `C${F(tx + 40)} ${F(ty - 20)} ${F(tx + 50)} ${F(ty + 20)} ${F(tx + 60)} ${F(ty + 60)}Z`;
-  sheet(s, dL, w, ty - 170, ty + 60, `M${F(L - 30)} ${F(ty - 170)}C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}`, { x1: L - 30, x2: tx + 60, y: ty - 60 });
-  // Front-right fold, taller, crossing over.
-  const dR =
-    `M${F(tx - 50)} ${F(ty + 64)}` +
-    `C${F(tx + 20)} ${F(ty + 20)} ${F(R)} ${F(ty - 90)} ${F(R + 30)} ${F(ty - 230)}` +
-    `C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}` +
-    `C${F(tx - 40)} ${F(ty - 30)} ${F(tx - 60)} ${F(ty + 20)} ${F(tx - 70)} ${F(ty + 64)}Z`;
-  sheet(s, dR, w, ty - 230, ty + 64, `M${F(R + 30)} ${F(ty - 230)}C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}`, { x1: R + 30, x2: tx - 60, y: ty - 80 }, 0.5);
+
+  const sleeve: Sheet = {
+    d: `M${F(tx - 78)} ${F(ty + 10)}C${F(tx - 70)} ${F(ty + 120)} ${F(tx - 58)} ${F(ty + 200)} ${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}C${F(tx + 58)} ${F(ty + 200)} ${F(tx + 70)} ${F(ty + 120)} ${F(tx + 78)} ${F(ty + 10)}Z`,
+    rim: `M${F(tx - 50)} ${F(ty + 262)}Q${F(tx)} ${F(ty + 276)} ${F(tx + 50)} ${F(ty + 262)}`,
+    curl: { x1: tx - 80, x2: tx + 80, y: ty + 100 },
+    creases: [
+      [tx - 34, ty + 24, tx - 26, ty + 258, 4],
+      [tx + 6, ty + 30, tx + 4, ty + 262, -5],
+      [tx + 36, ty + 24, tx + 28, ty + 256, 3],
+    ],
+    y0: ty,
+    y1: ty + 270,
+    shade: 0.5,
+  };
+  const left: Sheet = {
+    d:
+      `M${F(tx + 40)} ${F(ty + 60)}` +
+      `C${F(tx - 30)} ${F(ty + 10)} ${F(L - 10)} ${F(ty - 70)} ${F(L - 30)} ${F(ty - 170)}` +
+      `C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}` +
+      `C${F(tx + 40)} ${F(ty - 20)} ${F(tx + 50)} ${F(ty + 20)} ${F(tx + 60)} ${F(ty + 60)}Z`,
+    rim: `M${F(L - 30)} ${F(ty - 170)}C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}`,
+    curl: { x1: L - 30, x2: tx + 60, y: ty - 60 },
+    creases: [[tx + 30, ty + 40, (L + tx) / 2 - 10, ty - 140, -12]],
+    y0: ty - 170,
+    y1: ty + 60,
+  };
+  const right: Sheet = {
+    d:
+      `M${F(tx - 50)} ${F(ty + 64)}` +
+      `C${F(tx + 20)} ${F(ty + 20)} ${F(R)} ${F(ty - 90)} ${F(R + 30)} ${F(ty - 230)}` +
+      `C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}` +
+      `C${F(tx - 40)} ${F(ty - 30)} ${F(tx - 60)} ${F(ty + 20)} ${F(tx - 70)} ${F(ty + 64)}Z`,
+    rim: `M${F(R + 30)} ${F(ty - 230)}C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}`,
+    curl: { x1: R + 30, x2: tx - 60, y: ty - 80 },
+    creases: [[tx - 40, ty + 44, (R + tx) / 2 + 20, ty - 190, 14]],
+    y0: ty - 230,
+    y1: ty + 64,
+    shade: 0.2,
+  };
+  drawSheet(s, sleeve, w);
+  drawSheet(s, left, w);
+  drawSheet(s, right, w);
+  drawGrain(s, [sleeve, left, right], w, 23);
   ribbon(s, tx, ty + 48, r);
   return s.toString();
 }
 
+// ---------------------------------------------------------------- ribbon
+
+type Pt = { x: number; y: number };
+
+function cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
+  const u = 1 - t;
+  return {
+    x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+    y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+  };
+}
+
+interface RibbonStyle {
+  width: number;
+  loopW: number;
+  loopH: number;
+  tailLen: number;
+  turns: number;
+  opacity: number;
+}
+
+const RIBBON_STYLE: Record<RibbonDef['style'], RibbonStyle> = {
+  satin: { width: 18, loopW: 92, loopH: 50, tailLen: 220, turns: 0.9, opacity: 1 },
+  organza: { width: 30, loopW: 110, loopH: 62, tailLen: 210, turns: 0.7, opacity: 0.6 },
+  thin: { width: 7, loopW: 70, loopH: 40, tailLen: 290, turns: 1.6, opacity: 1 },
+  lace: { width: 22, loopW: 96, loopH: 52, tailLen: 230, turns: 0.6, opacity: 0.95 },
+};
+
+/**
+ * A twisting ribbon strip along a cubic centre line. Where the strip turns
+ * edge-on it narrows; where it shows its back face it is drawn darker.
+ */
+function ribbonStrip(s: Svg, c: [Pt, Pt, Pt, Pt], r: RibbonDef, st: RibbonStyle, phase: number, notch: boolean, pattern?: string): void {
+  const [base, hi, lo] = r.palette;
+  const N = 36;
+  const pts: Pt[] = [];
+  for (let i = 0; i <= N; i++) pts.push(cubic(c[0], c[1], c[2], c[3], i / N));
+  const edges: { l: Pt; r: Pt; face: number }[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(N, i + 1)];
+    let nx = -(b.y - a.y), ny = b.x - a.x;
+    const nl = Math.hypot(nx, ny) || 1;
+    nx /= nl;
+    ny /= nl;
+    const twist = Math.cos(phase + (i / N) * st.turns * Math.PI);
+    const hw = (st.width / 2) * Math.max(0.18, Math.abs(twist));
+    edges.push({ l: { x: pts[i].x + nx * hw, y: pts[i].y + ny * hw }, r: { x: pts[i].x - nx * hw, y: pts[i].y - ny * hw }, face: twist });
+  }
+  let outline = '';
+  for (let i = 0; i < N; i++) {
+    const e0 = edges[i], e1 = edges[i + 1];
+    const f = (e0.face + e1.face) / 2;
+    // Front face catches the light; back face is in shade.
+    const col = f >= 0 ? mix(base, hi, f * 0.9) : mix(lo, base, 1 + f);
+    const quad = `M${F(e0.l.x)} ${F(e0.l.y)}L${F(e1.l.x)} ${F(e1.l.y)}L${F(e1.r.x)} ${F(e1.r.y)}L${F(e0.r.x)} ${F(e0.r.y)}Z`;
+    s.path(quad, { fill: col, stroke: col, 'stroke-width': 0.8, 'stroke-linejoin': 'round' });
+    outline += quad;
+  }
+  if (notch) {
+    // V-cut end.
+    const e = edges[N];
+    const back = pts[N - 3];
+    const tip = pts[N];
+    const vx = tip.x + (back.x - tip.x) * 0.9;
+    const vy = tip.y + (back.y - tip.y) * 0.9;
+    const col = e.face >= 0 ? mix(base, hi, e.face * 0.6) : mix(lo, base, 1 + e.face);
+    s.path(`M${F(e.l.x)} ${F(e.l.y)}L${F(e.l.x + (e.l.x - edges[N - 2].l.x))} ${F(e.l.y + (e.l.y - edges[N - 2].l.y))}L${F(vx)} ${F(vy)}L${F(e.r.x + (e.r.x - edges[N - 2].r.x))} ${F(e.r.y + (e.r.y - edges[N - 2].r.y))}L${F(e.r.x)} ${F(e.r.y)}Z`, { fill: col });
+  }
+  if (pattern) s.path(outline, { fill: pattern });
+  // Fine edge lines; sheer fabrics read denser at the edges.
+  const edgeL = edges.map((e, i) => `${i ? 'L' : 'M'}${F(e.l.x)} ${F(e.l.y)}`).join('');
+  const edgeR = edges.map((e, i) => `${i ? 'L' : 'M'}${F(e.r.x)} ${F(e.r.y)}`).join('');
+  const edgeAttrs = { fill: 'none', stroke: r.style === 'organza' ? hi : lo, 'stroke-opacity': r.style === 'organza' ? 0.9 : 0.4, 'stroke-width': r.style === 'organza' ? 1.4 : 0.8 };
+  s.path(edgeL, edgeAttrs);
+  s.path(edgeR, edgeAttrs);
+}
+
+/** One bow loop: a closed ribbon ring, with its inner (back) face visible. */
+function bowLoop(s: Svg, x: number, y: number, dir: number, r: RibbonDef, st: RibbonStyle, pattern?: string): void {
+  const [base, hi, lo] = r.palette;
+  const W = st.loopW, H = st.loopH, bw = st.width;
+  const o = (px: number, py: number) => `${F(x + dir * px)} ${F(y + py)}`;
+  const outer = `M${o(4, -bw * 0.35)}C${o(W * 0.3, -H * 1.25)} ${o(W * 1.02, -H * 1.15)} ${o(W, -H * 0.2)}C${o(W * 0.98, H * 0.55)} ${o(W * 0.4, H * 0.55)} ${o(4, bw * 0.35)}Z`;
+  const inner = `M${o(bw * 0.9, -bw * 0.1)}C${o(W * 0.36, -H * 1.25 + bw * 1.1)} ${o(W - bw * 0.6, -H * 1.15 + bw)} ${o(W - bw * 0.8, -H * 0.2)}C${o(W - bw * 0.9, H * 0.55 - bw)} ${o(W * 0.42, H * 0.55 - bw * 0.9)} ${o(bw * 0.9, bw * 0.1)}Z`;
+  // Visible inside face of the loop (darker), seen through the opening.
+  s.path(inner, { fill: mix(lo, base, 0.2), 'fill-opacity': r.style === 'organza' ? 0.5 : 0.9 });
+  s.path(inner, {
+    fill: s.linear(x, y - H, x, y + H * 0.5, [[0, '#000', 0], [1, '#000', 0.28]]),
+  });
+  // The ring itself (outer minus inner hole, top part only: lower lip overlaps the inner face).
+  const sheen = s.linear(x, y - H * 1.1, x + dir * W, y + H * 0.4, [
+    [0, mix(base, lo, 0.4)],
+    [0.35, hi],
+    [0.55, base],
+    [0.8, mix(base, hi, 0.5)],
+    [1, mix(base, lo, 0.5)],
+  ]);
+  s.path(outer + inner, { fill: sheen, 'fill-rule': 'evenodd' });
+  if (pattern) s.path(outer + inner, { fill: pattern, 'fill-rule': 'evenodd' });
+  // Satin highlight streak along the top of the loop.
+  s.path(`M${o(bw * 0.8, -bw * 0.5)}C${o(W * 0.32, -H * 1.12 + bw * 0.4)} ${o(W * 0.8, -H * 1.08 + bw * 0.4)} ${o(W - bw * 0.3, -H * 0.4)}`, {
+    fill: 'none', stroke: '#ffffff', 'stroke-opacity': r.style === 'thin' ? 0.35 : 0.65, 'stroke-width': Math.max(1, bw * 0.12), 'stroke-linecap': 'round', filter: s.blur(0.8),
+  });
+  s.path(outer, { fill: 'none', stroke: r.style === 'organza' ? hi : lo, 'stroke-opacity': r.style === 'organza' ? 0.9 : 0.45, 'stroke-width': 1 });
+  if (r.style === 'lace') {
+    s.path(outer, { fill: 'none', stroke: '#ffffff', 'stroke-width': 4, 'stroke-dasharray': '0 7', 'stroke-linecap': 'round' });
+  }
+}
+
 function ribbon(s: Svg, x: number, y: number, r: RibbonDef): void {
   const [base, hi, lo] = r.palette;
-  const thin = r.style === 'thin';
-  const k = thin ? 0.65 : r.style === 'organza' ? 1.25 : 1;
-  const opacity = r.style === 'organza' ? 0.62 : 1;
-  const sheen = s.linear(x - 90 * k, y - 50, x + 90 * k, y + 50, [[0, lo], [0.35, hi], [0.6, base], [1, lo]]);
-  let lacePattern: string | undefined;
+  const st = RIBBON_STYLE[r.style];
+  let pattern: string | undefined;
   if (r.style === 'lace') {
     const id = s.id('p');
     s.addDef(
       `<pattern id="${id}" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2.4" fill="none" stroke="${lo}" stroke-width="1"/><circle cx="0" cy="0" r="1.2" fill="${lo}"/><circle cx="12" cy="12" r="1.2" fill="${lo}"/></pattern>`,
     );
-    lacePattern = `url(#${id})`;
+    pattern = `url(#${id})`;
   }
-  const band = thin ? 5 : 14;
-  s.open('g', { filter: s.shadow(3, 4, 0.4), opacity });
-  // Wrap band around the sleeve.
-  s.path(`M${F(x - 72)} ${F(y - band)}Q${F(x)} ${F(y - band + 10)} ${F(x + 72)} ${F(y - band)}L${F(x + 70)} ${F(y + band)}Q${F(x)} ${F(y + band + 10)} ${F(x - 70)} ${F(y + band)}Z`, { fill: sheen });
-  // Tails.
-  const tail = (dir: number, len: number) => {
-    const w0 = thin ? 4 : 13;
-    const ex = x + dir * 40 * k;
-    const ey = y + len;
-    return `M${F(x - w0 / 2)} ${F(y)}C${F(x + dir * 30)} ${F(y + len * 0.35)} ${F(ex - dir * 40)} ${F(y + len * 0.65)} ${F(ex)} ${F(ey)}L${F(ex + w0 * 0.9)} ${F(ey - 10)}C${F(ex - dir * 30 + w0)} ${F(y + len * 0.65)} ${F(x + dir * 30 + w0)} ${F(y + len * 0.35)} ${F(x + w0 / 2)} ${F(y)}Z`;
-  };
-  for (const [dir, len] of [[-1, thin ? 290 : 230], [1, thin ? 250 : 200]] as const) {
-    const d = tail(dir, len);
-    s.path(d, { fill: sheen });
-    if (lacePattern) s.path(d, { fill: lacePattern });
+  const tone = shadowTone(r);
+  s.open('g', { opacity: st.opacity });
+  // Shadow of the whole bow on the sleeve.
+  s.ellipse(x + 4, y + 16, st.loopW * 1.05, st.loopH * 0.8, { fill: tone, 'fill-opacity': 0.2, filter: s.blur(10) });
+
+  // Band wrapped around the sleeve.
+  const bw = Math.max(5, st.width * 0.75);
+  s.path(`M${F(x - 74)} ${F(y - bw)}Q${F(x)} ${F(y - bw + 12)} ${F(x + 74)} ${F(y - bw)}L${F(x + 72)} ${F(y + bw)}Q${F(x)} ${F(y + bw + 12)} ${F(x - 72)} ${F(y + bw)}Z`, {
+    fill: s.linear(x - 74, y, x + 74, y, [[0, mix(base, lo, 0.7)], [0.3, base], [0.5, hi], [0.75, base], [1, mix(base, lo, 0.7)]]),
+  });
+
+  // Tails hang from the knot, twisting as they fall.
+  ribbonStrip(s, [
+    { x, y: y + 4 },
+    { x: x - 30, y: y + st.tailLen * 0.3 },
+    { x: x + 14, y: y + st.tailLen * 0.65 },
+    { x: x - 34, y: y + st.tailLen },
+  ], r, st, 0.4, true, pattern);
+  ribbonStrip(s, [
+    { x, y: y + 4 },
+    { x: x + 34, y: y + st.tailLen * 0.28 },
+    { x: x + 6, y: y + st.tailLen * 0.6 },
+    { x: x + 40, y: y + st.tailLen * 0.88 },
+  ], r, st, 2.2, true, pattern);
+
+  bowLoop(s, x, y, -1, r, st, pattern);
+  bowLoop(s, x, y, 1, r, st, pattern);
+
+  // Knot: a short wrapped piece with soft folds.
+  const kw = Math.max(9, st.width * 0.75), kh = Math.max(11, st.width * 0.95);
+  s.path(`M${F(x - kw)} ${F(y - kh)}Q${F(x)} ${F(y - kh - 4)} ${F(x + kw)} ${F(y - kh)}Q${F(x + kw + 3)} ${F(y)} ${F(x + kw)} ${F(y + kh)}Q${F(x)} ${F(y + kh + 4)} ${F(x - kw)} ${F(y + kh)}Q${F(x - kw - 3)} ${F(y)} ${F(x - kw)} ${F(y - kh)}Z`, {
+    fill: s.linear(x - kw, y, x + kw, y, [[0, mix(base, lo, 0.6)], [0.4, hi], [0.65, base], [1, mix(base, lo, 0.7)]]),
+    stroke: lo, 'stroke-opacity': 0.5, 'stroke-width': 0.8,
+  });
+  for (const k of [-0.35, 0.3]) {
+    s.path(`M${F(x + kw * k)} ${F(y - kh + 2)}Q${F(x + kw * k + 2)} ${F(y)} ${F(x + kw * k)} ${F(y + kh - 2)}`, {
+      fill: 'none', stroke: lo, 'stroke-opacity': 0.35, 'stroke-width': 1,
+    });
   }
-  // Loops.
-  for (const dir of [-1, 1]) {
-    const lw = 86 * k, lh = (thin ? 30 : 44) * k;
-    const d = `M${F(x)} ${F(y)}C${F(x + dir * lw * 0.4)} ${F(y - lh * 1.3)} ${F(x + dir * lw * 1.1)} ${F(y - lh * 1.1)} ${F(x + dir * lw)} ${F(y - lh * 0.1)}C${F(x + dir * lw * 0.95)} ${F(y + lh * 0.7)} ${F(x + dir * lw * 0.4)} ${F(y + lh * 0.6)} ${F(x)} ${F(y)}Z`;
-    s.path(d, { fill: sheen, stroke: lo, 'stroke-opacity': 0.5, 'stroke-width': 1 });
-    if (lacePattern) s.path(d, { fill: lacePattern });
-    if (!thin) {
-      s.path(`M${F(x + dir * 10)} ${F(y - 4)}C${F(x + dir * lw * 0.4)} ${F(y - lh * 0.8)} ${F(x + dir * lw * 0.8)} ${F(y - lh * 0.7)} ${F(x + dir * lw * 0.9)} ${F(y - lh * 0.1)}`, {
-        fill: 'none', stroke: hi, 'stroke-opacity': 0.8, 'stroke-width': 2, 'stroke-linecap': 'round',
-      });
-    }
-  }
-  s.ellipse(x, y, thin ? 7 : 15, thin ? 7 : 13, { fill: s.radial(x - 3, y - 3, 16, [[0, hi], [0.6, base], [1, lo]]) });
   s.close('g');
 }

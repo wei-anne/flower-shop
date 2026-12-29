@@ -51,9 +51,7 @@ export class BouquetView {
     private tie: TieGeometry,
     private renderer: Renderer,
   ) {
-    this.shadow.tint = 0x0d1a10;
-    this.shadow.alpha = 0.32;
-    this.shadow.filters = [new BlurFilter({ strength: 10, quality: 3 })];
+    this.shadow.filters = [new BlurFilter({ strength: 8, quality: 3 })];
     this.root.addChild(this.wrapBack, this.shadow, this.flowers, this.wrapFront);
     bouquet.onChange(() => this.sync());
   }
@@ -165,16 +163,20 @@ export class BouquetView {
     this.wrapped = true;
     // Translucent papers show stems through the sleeve; opaque ones hide them anyway.
     this.setStemTails(w.opacity < 0.9);
-    this.updateShadow(w.opacity);
+    this.updateShadow(w.opacity, w.palette[0]);
   }
 
   /** Flowers cast a soft shadow onto the paper behind them. */
-  private updateShadow(paperOpacity: number): void {
+  private updateShadow(paperOpacity: number, paperColor: string): void {
     const lb = this.flowers.getLocalBounds();
     const tex = this.renderer.generateTexture({ target: this.flowers, resolution: 0.5 });
     this.swap(this.shadow, tex);
-    this.shadow.position.set(lb.x + 14, lb.y + 22);
-    this.shadow.alpha = 0.34 * Math.max(0.35, paperOpacity);
+    this.shadow.position.set(lb.x + 10, lb.y + 16);
+    const n = parseInt(paperColor.slice(1), 16);
+    const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    // Warm grey-brown on light paper (black there reads as dirt); black on dark paper.
+    this.shadow.tint = lum < 0.35 ? 0x000000 : 0x6b5a44;
+    this.shadow.alpha = (lum < 0.35 ? 0.4 : 0.2) * Math.max(0.35, paperOpacity);
   }
 
   private swap(sprite: Sprite, tex: Texture): void {
