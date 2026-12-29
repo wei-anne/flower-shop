@@ -319,6 +319,17 @@ export function wrapFrontSvg(b: BouquetBounds, w: WrapDef, r: RibbonDef): string
 
 // ---------------------------------------------------------------- ribbon
 
+/**
+ * Ribbon palette with a clean shade colour. Light ribbons are shaded with a
+ * neutral, slightly cool grey of their own colour instead of the palette's
+ * warm low tone, which read as dirty yellow on white satin.
+ */
+function ribbonColors(r: RibbonDef): [string, string, string] {
+  const [base, hi, lo] = r.palette;
+  const light = luminance(base) >= 0.35;
+  return [base, hi, light ? mix(base, '#8e949e', 0.55) : lo];
+}
+
 type Pt = { x: number; y: number };
 
 function cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
@@ -350,7 +361,7 @@ const RIBBON_STYLE: Record<RibbonDef['style'], RibbonStyle> = {
  * edge-on it narrows; where it shows its back face it is drawn darker.
  */
 function ribbonStrip(s: Svg, c: [Pt, Pt, Pt, Pt], r: RibbonDef, st: RibbonStyle, phase: number, notch: boolean, pattern?: string): void {
-  const [base, hi, lo] = r.palette;
+  const [base, hi, lo] = ribbonColors(r);
   const N = 36;
   const pts: Pt[] = [];
   for (let i = 0; i <= N; i++) pts.push(cubic(c[0], c[1], c[2], c[3], i / N));
@@ -369,9 +380,10 @@ function ribbonStrip(s: Svg, c: [Pt, Pt, Pt, Pt], r: RibbonDef, st: RibbonStyle,
   let outline = '';
   for (let i = 0; i < N; i++) {
     const e0 = edges[i], e1 = edges[i + 1];
-    const f = (e0.face + e1.face) / 2;
-    // Front face catches the light; back face is in shade.
-    const col = f >= 0 ? mix(base, hi, f * 0.9) : mix(lo, base, 1 + f);
+    // Both faces are the same material: brightness follows how squarely the
+    // strip faces the viewer, so it dims only where it turns edge-on.
+    const f = (Math.abs(e0.face) + Math.abs(e1.face)) / 2;
+    const col = f > 0.6 ? mix(base, hi, (f - 0.6) * 2) : mix(base, lo, (0.6 - f) * 0.7);
     const quad = `M${F(e0.l.x)} ${F(e0.l.y)}L${F(e1.l.x)} ${F(e1.l.y)}L${F(e1.r.x)} ${F(e1.r.y)}L${F(e0.r.x)} ${F(e0.r.y)}Z`;
     s.path(quad, { fill: col, stroke: col, 'stroke-width': 0.8, 'stroke-linejoin': 'round' });
     outline += quad;
@@ -383,29 +395,31 @@ function ribbonStrip(s: Svg, c: [Pt, Pt, Pt, Pt], r: RibbonDef, st: RibbonStyle,
     const tip = pts[N];
     const vx = tip.x + (back.x - tip.x) * 0.9;
     const vy = tip.y + (back.y - tip.y) * 0.9;
-    const col = e.face >= 0 ? mix(base, hi, e.face * 0.6) : mix(lo, base, 1 + e.face);
+    const af = Math.abs(e.face);
+    const col = af > 0.6 ? mix(base, hi, (af - 0.6) * 2) : mix(base, lo, (0.6 - af) * 0.7);
     s.path(`M${F(e.l.x)} ${F(e.l.y)}L${F(e.l.x + (e.l.x - edges[N - 2].l.x))} ${F(e.l.y + (e.l.y - edges[N - 2].l.y))}L${F(vx)} ${F(vy)}L${F(e.r.x + (e.r.x - edges[N - 2].r.x))} ${F(e.r.y + (e.r.y - edges[N - 2].r.y))}L${F(e.r.x)} ${F(e.r.y)}Z`, { fill: col });
   }
   if (pattern) s.path(outline, { fill: pattern });
   // Fine edge lines; sheer fabrics read denser at the edges.
   const edgeL = edges.map((e, i) => `${i ? 'L' : 'M'}${F(e.l.x)} ${F(e.l.y)}`).join('');
   const edgeR = edges.map((e, i) => `${i ? 'L' : 'M'}${F(e.r.x)} ${F(e.r.y)}`).join('');
-  const edgeAttrs = { fill: 'none', stroke: r.style === 'organza' ? hi : lo, 'stroke-opacity': r.style === 'organza' ? 0.9 : 0.4, 'stroke-width': r.style === 'organza' ? 1.4 : 0.8 };
+  const edgeAttrs = { fill: 'none', stroke: r.style === 'organza' ? hi : lo, 'stroke-opacity': r.style === 'organza' ? 0.9 : 0.3, 'stroke-width': r.style === 'organza' ? 1.4 : 0.8 };
   s.path(edgeL, edgeAttrs);
   s.path(edgeR, edgeAttrs);
 }
 
 /** One bow loop: a closed ribbon ring, with its inner (back) face visible. */
 function bowLoop(s: Svg, x: number, y: number, dir: number, r: RibbonDef, st: RibbonStyle, pattern?: string): void {
-  const [base, hi, lo] = r.palette;
+  const [base, hi, lo] = ribbonColors(r);
   const W = st.loopW, H = st.loopH, bw = st.width;
   const o = (px: number, py: number) => `${F(x + dir * px)} ${F(y + py)}`;
   const outer = `M${o(4, -bw * 0.35)}C${o(W * 0.3, -H * 1.25)} ${o(W * 1.02, -H * 1.15)} ${o(W, -H * 0.2)}C${o(W * 0.98, H * 0.55)} ${o(W * 0.4, H * 0.55)} ${o(4, bw * 0.35)}Z`;
   const inner = `M${o(bw * 0.9, -bw * 0.1)}C${o(W * 0.36, -H * 1.25 + bw * 1.1)} ${o(W - bw * 0.6, -H * 1.15 + bw)} ${o(W - bw * 0.8, -H * 0.2)}C${o(W - bw * 0.9, H * 0.55 - bw)} ${o(W * 0.42, H * 0.55 - bw * 0.9)} ${o(bw * 0.9, bw * 0.1)}Z`;
   // Visible inside face of the loop (darker), seen through the opening.
-  s.path(inner, { fill: mix(lo, base, 0.2), 'fill-opacity': r.style === 'organza' ? 0.5 : 0.9 });
+  // Same material as the outside, just a little shaded by the loop itself.
+  s.path(inner, { fill: mix(base, lo, 0.25), 'fill-opacity': r.style === 'organza' ? 0.5 : 0.95 });
   s.path(inner, {
-    fill: s.linear(x, y - H, x, y + H * 0.5, [[0, '#000', 0], [1, '#000', 0.28]]),
+    fill: s.linear(x, y - H, x, y + H * 0.5, [[0, lo, 0], [1, lo, 0.45]]),
   });
   // The ring itself (outer minus inner hole, top part only: lower lip overlaps the inner face).
   const sheen = s.linear(x, y - H * 1.1, x + dir * W, y + H * 0.4, [
@@ -428,7 +442,7 @@ function bowLoop(s: Svg, x: number, y: number, dir: number, r: RibbonDef, st: Ri
 }
 
 function ribbon(s: Svg, x: number, y: number, r: RibbonDef): void {
-  const [base, hi, lo] = r.palette;
+  const [base, hi, lo] = ribbonColors(r);
   const st = RIBBON_STYLE[r.style];
   let pattern: string | undefined;
   if (r.style === 'lace') {
