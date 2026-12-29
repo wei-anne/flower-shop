@@ -8,8 +8,26 @@ import { BouquetView, createStemNode, layoutStemNode } from './BouquetView';
 import { Showcase } from './Showcase';
 import { saveProfile, type Profile, type Work } from '../state/profile';
 import { el, toStage } from '../ui/dom';
+import { FAMILY_LABEL, type OrderDef } from '../data/orders';
 
-type Step = 'arrange' | 'wrap' | 'done';
+export type Step = 'arrange' | 'wrap' | 'done';
+export type WorkbenchMode = 'practice' | 'order' | 'tutorial';
+
+export interface WorkbenchOptions {
+  mode: WorkbenchMode;
+  level: number;
+  order?: OrderDef;
+  /** A past work to start from (its stems and wrapping are copied). */
+  start?: Work;
+  /** Leave the workbench (back to the shop). */
+  onExit?: () => void;
+  /** Called after the completion showcase; when absent, the naming dialog runs. */
+  onComplete?: (wb: Workbench) => void;
+  /** Called after every refresh (stems, selection or step changed). */
+  onChange?: (wb: Workbench) => void;
+}
+
+const MODE_LABEL: Record<WorkbenchMode, string> = { practice: '練習', order: '接單', tutorial: '教學' };
 
 /** Stage-space x range where dropping a flower adds it to the bouquet. */
 const DROP_MIN_X = 440;
@@ -41,14 +59,17 @@ export class Workbench {
   private tools!: HTMLElement;
   private topActions!: HTMLElement;
   private steps!: HTMLElement;
+  private level: number;
+  private tick = () => this.drawSelection();
 
   constructor(
     private app: Application,
     private gameEl: HTMLElement,
     private profile: Profile,
-    private level: number,
+    private opts: WorkbenchOptions,
   ) {
-    this.ui = el('div', { class: 'wb' });
+    this.level = opts.level;
+    this.ui = el('div', { class: `wb mode-${opts.mode}` });
     this.view = new BouquetView(this.bouquet, DEFAULT_TIE, app.renderer);
     this.showcase = new Showcase(app);
   }
@@ -68,7 +89,7 @@ export class Workbench {
     window.addEventListener('pointercancel', this.onUp);
     window.addEventListener('keydown', this.onKey);
     this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
-    this.app.ticker.add(() => this.drawSelection());
+    this.app.ticker.add(this.tick);
     if (import.meta.env.DEV) {
       // Test hooks for tools/e2e.mjs.
       const w = window as unknown as Record<string, unknown>;
@@ -78,7 +99,77 @@ export class Workbench {
         return h ? h.getBounds().width : 0;
       };
     }
+    if (this.opts.start) {
+      this.bouquet.load(this.opts.start.stems.map((x) => ({ ...x })));
+      this.wrapId = this.opts.start.wrapId;
+      this.ribbonId = this.opts.start.ribbonId;
+      this.bouquet.discardCheckpoint();
+    }
     this.refresh();
+  }
+
+  /** Removes the workbench from the stage and DOM and drops all listeners. */
+  destroy(): void {
+    this.app.canvas.removeEventListener('pointerdown', this.onCanvasDown);
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onUp);
+    window.removeEventListener('keydown', this.onKey);
+    this.app.canvas.removeEventListener('wheel', this.onWheel);
+    this.app.ticker.remove(this.tick);
+    this.showcase.stop(this.group);
+    this.app.stage.removeChild(this.scene);
+    this.scene.destroy({ children: true });
+    this.ui.remove();
+    this.app.canvas.style.cursor = 'default';
+  }
+
+  // ------------------------------------------------------------- public state
+
+  get stems(): readonly Stem[] {
+    return this.bouquet.stems;
+  }
+  get currentStep(): Step {
+    return this.step;
+  }
+  get wrap(): string {
+    return this.wrapId;
+  }
+  get ribbonChoice(): string {
+    return this.ribbonId;
+  }
+  get tieX(): number {
+    return DEFAULT_TIE.x;
+  }
+  /** DOM layer for overlays (results, coach marks). */
+  get overlay(): HTMLElement {
+    return this.ui;
+  }
+  materials() {
+    return this.bouquet.materials();
+  }
+  /** Slides the finished bouquet sideways (to make room for the result panel). */
+  slideBouquet(dx: number, ms = 700): void {
+    const g = this.group;
+    const baseX = g.pivot.x;
+    const from = g.position.x - baseX;
+    const start = performance.now();
+    const step = () => {
+      const k = Math.min(1, (performance.now() - start) / ms);
+      const e = 1 - (1 - k) ** 3;
+      const off = from + (dx - from) * e;
+      g.position.x = baseX + off;
+      this.showcase.setOffset(off);
+      if (k < 1 && !g.destroyed) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** Switch the flower palette tab. */
+  showRole(role: FlowerRole): void {
+    if (this.role === role || this.step !== 'arrange') return;
+    this.role = role;
+    this.renderPalette();
   }
 
   /** Dev only: preload a bouquet and jump to a step for previews. */
@@ -98,7 +189,10 @@ export class Workbench {
     this.steps = el('div', { class: 'steps' });
     this.topActions = el('div', { class: 'top-actions' });
     const top = el('div', { class: 'topbar' }, [
-      el('div', { class: 'title' }, [el('span', { class: 'title-main' }, '工作台'), el('span', { class: 'title-sub' }, '練習')]),
+      el('div', { class: 'title' }, [
+        el('span', { class: 'title-main' }, '工作台'),
+        el('span', { class: 'title-sub' }, this.opts.order ? `接單・${this.opts.order.customer}` : MODE_LABEL[this.opts.mode]),
+      ]),
       this.steps,
       this.topActions,
     ]);
@@ -118,6 +212,7 @@ export class Workbench {
       this.renderTools();
     }
     this.guide.visible = this.step === 'arrange';
+    this.opts.onChange?.(this);
   }
 
   private renderSteps(): void {
@@ -138,7 +233,8 @@ export class Workbench {
       const next = button('下一步：包裝', () => this.goWrap(), 'primary');
       next.disabled = n < 3;
       next.title = n < 3 ? '至少插 3 枝花材' : '';
-      this.topActions.replaceChildren(next);
+      const leave = this.opts.onExit && this.opts.mode !== 'tutorial' ? [button('回到店裡', () => this.confirmExit())] : [];
+      this.topActions.replaceChildren(...leave, next);
     } else if (this.step === 'wrap') {
       this.topActions.replaceChildren(button('返回插花', () => this.goArrange()), button('完成花束', () => this.finish(), 'primary'));
     } else {
@@ -201,6 +297,14 @@ export class Workbench {
   private renderInfo(previewId?: string, previewColor?: string): void {
     const s = this.selected !== null ? this.bouquet.find(this.selected) : undefined;
     const fid = s?.flowerId ?? previewId;
+    if (!fid && this.opts.order) {
+      this.info.replaceChildren(
+        el('div', { class: 'panel-title' }, '訂單'),
+        this.orderCard(),
+        el('p', { class: 'muted small' }, '點選花束上的花，或點一下左側的花材，可以查看它的花語。'),
+      );
+      return;
+    }
     if (!fid) {
       this.info.replaceChildren(
         el('div', { class: 'info-title' }, '花材資訊'),
@@ -285,12 +389,47 @@ export class Workbench {
     this.info.replaceChildren(
       el('div', { class: 'panel-title' }, '緞帶'),
       list(RIBBONS, this.ribbonId, (id) => { this.ribbonId = id; this.applyWrap(); this.renderWrapPanels(); }),
-      el('div', { class: 'tips' }, [
-        el('div', { class: 'tip-title' }, '小提示'),
-        el('p', {}, '包裝的顏色可以呼應花材：白色和米色百搭，透明紙能讓花色更透亮。'),
-      ]),
+      this.opts.order
+        ? el('div', { class: 'order-mini' }, [this.orderCard(true)])
+        : el('div', { class: 'tips' }, [
+          el('div', { class: 'tip-title' }, '小提示'),
+          el('p', {}, '包裝的顏色可以呼應花材：白色和米色百搭，透明紙能讓花色更透亮。'),
+        ]),
     );
     this.tools.replaceChildren();
+  }
+
+  /** The order summary: customer, request and what they want. */
+  private orderCard(compact = false): HTMLElement {
+    const o = this.opts.order!;
+    return el('div', { class: `order-card ${compact ? 'compact' : ''}` }, [
+      el('div', { class: 'order-head' }, [
+        el('span', { class: 'avatar', style: `--t:${o.tint}` }, o.customer.slice(0, 1)),
+        el('div', {}, [el('div', { class: 'order-name' }, o.customer), el('div', { class: 'order-who' }, o.who)]),
+      ]),
+      compact ? '' : el('p', { class: 'order-text' }, o.text),
+      el('div', { class: 'order-tags' }, [
+        ...o.intents.map((t) => el('span', { class: 'tag intent' }, t)),
+        el('span', { class: 'tag color' }, FAMILY_LABEL[o.palette]),
+      ]),
+    ]);
+  }
+
+  private confirmExit(): void {
+    if (!this.bouquet.stems.length) {
+      this.opts.onExit?.();
+      return;
+    }
+    const wrap = el('div', { class: 'dialog-wrap center' });
+    wrap.append(el('div', { class: 'dialog small' }, [
+      el('div', { class: 'dialog-title' }, '要離開工作台嗎？'),
+      el('p', { class: 'muted center' }, this.opts.order ? '這張訂單會先放回訂單夾，花束不會保留。' : '這束花還沒完成，離開後不會保留。'),
+      el('div', { class: 'dialog-actions' }, [
+        button('繼續製作', () => wrap.remove()),
+        button('離開', () => this.opts.onExit?.(), 'primary'),
+      ]),
+    ]));
+    this.ui.append(wrap);
   }
 
   // ------------------------------------------------------------- steps
@@ -320,10 +459,11 @@ export class Workbench {
     this.refresh();
     this.ui.classList.add('done-mode');
     await this.showcase.play(this.group, this.view.bounds());
-    this.askName();
+    if (this.opts.onComplete) this.opts.onComplete(this);
+    else this.askName();
   }
 
-  private suggestedName(): string {
+  suggestedName(): string {
     const mats = this.bouquet.materials();
     const main = mats
       .filter((m) => FLOWER_BY_ID[m.flowerId].role === 'main')
@@ -333,8 +473,21 @@ export class Workbench {
     return `${c.name}色${f.name}花束`;
   }
 
+  /** Naming dialog for practice mode: save to the collection or skip, then start over. */
   private askName(): void {
-    const input = el('input', { class: 'name-input', maxlength: '20', value: this.suggestedName() }) as HTMLInputElement;
+    this.namingDialog({
+      defaultName: this.suggestedName(),
+      allowSkip: true,
+      onDone: (name) => {
+        if (name) this.toast(`「${name}」已收進作品圖鑑`);
+        this.reset();
+      },
+    });
+  }
+
+  /** Shows the naming dialog; onDone gets the saved name, or null when skipped. */
+  namingDialog(o: { defaultName: string; allowSkip: boolean; title?: string; onDone: (name: string | null) => void }): void {
+    const input = el('input', { class: 'name-input', maxlength: '20', value: o.defaultName }) as HTMLInputElement;
     const mats = el('ul', { class: 'mats' }, this.bouquet.materials().map((m) => {
       const f = FLOWER_BY_ID[m.flowerId];
       const c = f.colors.find((x) => x.id === m.colorId)!;
@@ -346,18 +499,18 @@ export class Workbench {
     }));
     const wrapLine = el('div', { class: 'muted small' }, `包裝：${WRAP_BY_ID[this.wrapId].name}・${RIBBON_BY_ID[this.ribbonId].name}`);
     const dialog = el('div', { class: 'dialog' }, [
-      el('div', { class: 'dialog-title' }, '為這束花命名'),
+      el('div', { class: 'dialog-title' }, o.title ?? '為這束花命名'),
       input,
       el('div', { class: 'label-row' }, '使用的花材'),
       mats,
       wrapLine,
       el('div', { class: 'dialog-actions' }, [
-        button('不收藏', () => this.reset()),
+        o.allowSkip ? button('不收藏', () => { overlay.remove(); o.onDone(null); }) : '',
         button('收進作品圖鑑', () => {
-          const name = input.value.trim() || this.suggestedName();
+          const name = input.value.trim() || o.defaultName;
           this.saveWork(name);
-          this.toast(`「${name}」已收進作品圖鑑`);
-          this.reset();
+          overlay.remove();
+          o.onDone(name);
         }, 'primary'),
       ]),
     ]);
@@ -590,7 +743,7 @@ export class Workbench {
 
   // ------------------------------------------------------------- misc
 
-  private toast(msg: string): void {
+  toast(msg: string): void {
     const t = el('div', { class: 'toast' }, msg);
     this.ui.append(t);
     setTimeout(() => t.classList.add('out'), 1800);

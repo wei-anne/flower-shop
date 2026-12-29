@@ -15,7 +15,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto(URL);
+  await page.goto(URL + '?screen=practice');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('.card:not(.locked)', { timeout: 15000 });
@@ -137,13 +137,161 @@ try {
   errors.length ? fail(`page errors: ${errors.join('\n')}`) : ok('no console errors');
   await page.close();
 
+
+  // ---------------- game loop: tutorial → hub → order → result → level up
+  const g = await browser.newPage();
+  await g.setViewport({ width: 1280, height: 720 });
+  const gErrors = [];
+  g.on('pageerror', (e) => gErrors.push(e.message));
+  g.on('console', (m) => m.type() === 'error' && gErrors.push(m.text()));
+  await g.goto(URL);
+  await g.evaluate(() => localStorage.clear());
+  await g.reload();
+  const gClient = (x, y) => g.evaluate((x, y) => {
+    const r = document.getElementById('game').getBoundingClientRect();
+    return { x: r.left + (x / 1920) * r.width, y: r.top + (y / 1080) * r.height };
+  }, x, y);
+  const clickBtn = (text, scope = '') => g.evaluate((text, scope) => {
+    const b = [...document.querySelectorAll(`${scope} .btn`)].find((x) => x.textContent.includes(text) && !x.disabled);
+    if (!b) throw new Error(`no button ${text}`);
+    b.click();
+  }, text, scope);
+  const tab = (i) => g.click(`.tab:nth-child(${i + 1})`);
+  const dragFlower = async (name, sx, sy) => {
+    const cards = await g.$$('.card:not(.locked)');
+    let card;
+    for (const c of cards) if ((await c.$eval('.card-name', (e) => e.textContent)) === name) card = c;
+    if (!card) throw new Error(`no card ${name}`);
+    const b = await card.boundingBox();
+    await g.mouse.move(b.x + b.width / 2, b.y + b.height / 3);
+    await g.mouse.down();
+    const p = await gClient(sx, sy);
+    await g.mouse.move(p.x, p.y, { steps: 6 });
+    await g.mouse.up();
+  };
+  const profile = () => g.evaluate(() => JSON.parse(localStorage.getItem('annies-floral-shop/profile') || 'null'));
+  const coachStep = () => g.$eval('.coach', (e) => e.dataset.step).catch(() => null);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  await g.waitForSelector('.owner-dialog', { timeout: 15000 });
+  ok('first launch opens the tutorial with the shop owner');
+  await clickBtn('繼續');
+  (await g.$$('.recipe-item')).length === 7 ? ok('tutorial shows the 鏈鋸人 recipe') : fail('recipe missing');
+  await g.screenshot({ path: '.shots/g-tutorial-recipe.png' });
+  await clickBtn('開始製作');
+  await g.waitForSelector('.coach');
+  (await coachStep()) === '0' ? ok('coach starts at the main-flower step') : fail(`coach step ${await coachStep()}`);
+  for (const [x, y] of [[960, 380], [860, 470], [1060, 470]]) await dragFlower('非洲菊', x, y);
+  (await coachStep()) === '1' ? ok('three white gerberas advance the coach to fillers') : fail(`coach step ${await coachStep()}`);
+  (await g.$eval('.tab.on', (e) => e.textContent)) === '配花' ? ok('coach switches the palette to 配花') : fail('tab not switched');
+  await dragFlower('六出花', 780, 560);
+  await dragFlower('多頭玫瑰', 1140, 560);
+  await dragFlower('飛燕草', 960, 300);
+  (await coachStep()) === '2' ? ok('fillers done: coach moves to leaves') : fail(`coach step ${await coachStep()}`);
+  await dragFlower('南天竹', 700, 420);
+  await dragFlower('南天竹', 1220, 420);
+  (await coachStep()) === '3' ? ok('leaves done: coach asks to go to wrapping') : fail(`coach step ${await coachStep()}`);
+  await g.screenshot({ path: '.shots/g-tutorial-arrange.png' });
+  (await g.evaluate(() => [...document.querySelectorAll('.top-actions .btn')].some((b) => b.textContent === '回到店裡')))
+    ? fail('tutorial should not offer leaving') : ok('tutorial has no leave button');
+  await clickBtn('下一步', '.top-actions');
+  await g.waitForSelector('.wrap-item');
+  (await coachStep()) === '4' ? ok('wrap step coach') : fail(`coach step ${await coachStep()}`);
+  await clickBtn('完成花束', '.top-actions');
+  await g.waitForSelector('.name-input', { timeout: 8000 });
+  const tName = await g.$eval('.name-input', (i) => i.value);
+  tName === '鏈鋸人花束' ? ok('tutorial work defaults to 鏈鋸人花束') : fail(`default name ${tName}`);
+  (await g.evaluate(() => [...document.querySelectorAll('.dialog .btn')].some((b) => b.textContent === '不收藏')))
+    ? fail('tutorial work must be saved') : ok('tutorial work cannot be skipped');
+  await clickBtn('收進', '.dialog');
+  await g.waitForSelector('.owner-dialog');
+  await clickBtn('開始營業');
+  await g.waitForSelector('.hub-card');
+  let pr = await profile();
+  pr.tutorialDone && pr.works.length === 1 && pr.works[0].name === '鏈鋸人花束' && pr.maturity === 0
+    ? ok('tutorial done: work saved, no maturity, back in the shop') : fail(JSON.stringify(pr).slice(0, 200));
+  await sleep(700);
+  await g.screenshot({ path: '.shots/g-hub.png' });
+
+  // Order from scratch.
+  await g.click('.hub-card[data-id=order]');
+  await g.waitForSelector('.desk .order-card');
+  const orderName = await g.$eval('.desk .order-name', (e) => e.textContent);
+  ok(`order desk shows an order from ${orderName}`);
+  await sleep(400);
+  await g.screenshot({ path: '.shots/g-order.png' });
+  await clickBtn('從空白開始', '.desk');
+  await g.waitForSelector('.wb.mode-order .info .order-card');
+  ok('order workbench shows the order in the info panel');
+  for (const [x, y] of [[960, 380], [860, 470], [1060, 470]]) await dragFlower('非洲菊', x, y);
+  await tab(1);
+  await dragFlower('六出花', 780, 560);
+  await dragFlower('六出花', 1140, 560);
+  await tab(2);
+  await dragFlower('南天竹', 700, 420);
+  await dragFlower('南天竹', 1220, 420);
+  await clickBtn('下一步', '.top-actions');
+  await g.waitForSelector('.wrap-item');
+  await clickBtn('完成花束', '.top-actions');
+  await g.waitForSelector('.result', { timeout: 8000 });
+  await sleep(3800);
+  await g.screenshot({ path: '.shots/g-result.png' });
+  const total = await g.$eval('.total-num', (e) => Number(e.textContent));
+  pr = await profile();
+  total > 0 && pr.maturity === total ? ok(`order scored ${total}, maturity is now ${pr.maturity}`) : fail(`total ${total}, maturity ${pr.maturity}`);
+  (await g.$eval('.owner-say p', (e) => e.textContent)).length > 4 ? ok('shop owner gives advice') : fail('no advice');
+  await clickBtn('不收藏', '.result');
+  await g.waitForSelector('.hub-card');
+  ok('result → back to the shop');
+
+  // Order from a past work, pushed over a level threshold.
+  await g.evaluate(() => {
+    const p = JSON.parse(localStorage.getItem('annies-floral-shop/profile'));
+    p.maturity = 140;
+    localStorage.setItem('annies-floral-shop/profile', JSON.stringify(p));
+  });
+  await g.reload();
+  await g.waitForSelector('.hub-card');
+  await g.click('.hub-card[data-id=order]');
+  await g.waitForSelector('.desk');
+  await clickBtn('從作品開始', '.desk');
+  await g.waitForSelector('.work-item');
+  await g.click('.work-item');
+  await g.waitForSelector('.wb.mode-order');
+  (await g.$eval('.count', (e) => parseInt(e.textContent))) === 8 ? ok('starting from a past work loads its 8 stems') : fail('work not loaded');
+  await clickBtn('下一步', '.top-actions');
+  await g.waitForSelector('.wrap-item');
+  await clickBtn('完成花束', '.top-actions');
+  await g.waitForSelector('.result', { timeout: 8000 });
+  await sleep(3800);
+  await clickBtn('收進', '.result');
+  await g.waitForSelector('.name-input');
+  await clickBtn('收進', '.dialog');
+  await g.waitForSelector('.levelup', { timeout: 4000 });
+  await sleep(900);
+  await g.screenshot({ path: '.shots/g-levelup.png' });
+  const unlocked = await g.$$eval('.levelup .unlock span', (x) => x.map((e) => e.textContent));
+  unlocked.includes('鬱金香') ? ok('level up to Lv2 shows 鬱金香 unlocked') : fail(`unlocks ${unlocked}`);
+  await clickBtn('太好了');
+  await g.waitForSelector('.hub-card');
+  pr = await profile();
+  pr.works.length === 2 ? ok('modified work saved as a new work') : fail(`works ${pr.works.length}`);
+  (await g.$eval('.hub-level .lv', (e) => e.textContent)) === 'Lv.2' ? ok('hub shows Lv.2') : fail('level not shown');
+  await g.click('.hub-card[data-id=maturity]');
+  await g.waitForSelector('.maturity');
+  await sleep(400);
+  await g.screenshot({ path: '.shots/g-maturity.png' });
+  (await g.$$('.lv-row.got')).length === 2 ? ok('maturity screen marks Lv1–2 reached') : fail('maturity rows');
+  gErrors.length ? fail(`page errors: ${gErrors.join('\n')}`) : ok('no console errors in the game loop');
+  await g.close();
+
   // ---------------- phone landscape, touch
   const phone = await browser.newPage();
   await phone.emulate({
     viewport: { width: 844, height: 390, deviceScaleFactor: 3, isMobile: true, hasTouch: true, isLandscape: true },
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
   });
-  await phone.goto(URL);
+  await phone.goto(URL + '?screen=practice');
   await phone.waitForSelector('.card:not(.locked)', { timeout: 15000 });
   const card = await (await phone.$('.card:not(.locked)')).boundingBox();
   const target = await phone.evaluate(() => {

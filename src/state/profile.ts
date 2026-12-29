@@ -17,12 +17,14 @@ export interface Profile {
   maturity: number;
   works: Work[];
   tutorialDone: boolean;
+  /** Recently served order ids, newest last, so orders don't repeat back to back. */
+  recentOrders: string[];
 }
 
 const KEY = 'annies-floral-shop/profile';
 
 export function newProfile(): Profile {
-  return { version: 1, maturity: 0, works: [], tutorialDone: false };
+  return { version: 1, maturity: 0, works: [], tutorialDone: false, recentOrders: [] };
 }
 
 export function loadProfile(storage: Pick<Storage, 'getItem'> = localStorage): Profile {
@@ -55,4 +57,29 @@ export function unlockedIds(level: number) {
     wraps: WRAPS.filter((w) => isUnlocked(level, w)).map((w) => w.id),
     ribbons: RIBBONS.filter((r) => isUnlocked(level, r)).map((r) => r.id),
   };
+}
+
+/** Everything that becomes available at exactly this level. */
+export function unlocksAt(level: number) {
+  return {
+    flowers: FLOWERS.filter((f) => f.unlockLevel === level),
+    wraps: WRAPS.filter((w) => w.unlockLevel === level),
+    ribbons: RIBBONS.filter((r) => r.unlockLevel === level),
+  };
+}
+
+export interface MaturityGain {
+  before: number;
+  after: number;
+  levelBefore: number;
+  levelAfter: number;
+}
+
+/** Adds maturity (orders only) and saves. */
+export function gainMaturity(p: Profile, amount: number, storage: Pick<Storage, 'setItem'> = localStorage): MaturityGain {
+  const before = p.maturity;
+  const levelBefore = currentLevel(p);
+  p.maturity += Math.max(0, Math.round(amount));
+  saveProfile(p, storage);
+  return { before, after: p.maturity, levelBefore, levelAfter: currentLevel(p) };
 }

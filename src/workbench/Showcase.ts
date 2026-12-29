@@ -39,6 +39,7 @@ export class Showcase {
   private glow = new Sprite(glowTexture());
   private sparkles: Sparkle[] = [];
   private tick: ((t: Ticker) => void) | null = null;
+  private glowX = 0;
 
   constructor(private app: Application) {
     this.dim.rect(0, 0, 1920, 1080).fill({ color: 0x050b09, alpha: 0.62 });
@@ -53,6 +54,7 @@ export class Showcase {
     const cy = (b.minY + b.tieY + 260) / 2;
     const radius = Math.max(b.maxX - b.minX, b.tieY + 260 - b.minY) * 0.75;
     this.glow.position.set(cx, (b.minY + b.tieY) / 2);
+    this.glowX = cx;
     this.glow.width = (b.maxX - b.minX) * 2.0;
     this.glow.height = (b.tieY - b.minY) * 1.9;
     group.pivot.set(cx, cy);
@@ -86,7 +88,14 @@ export class Showcase {
     });
   }
 
+  /** Horizontal offset of the glow and sparkles (the bouquet group is moved by the caller). */
+  setOffset(dx: number): void {
+    this.glow.x = this.glowX + dx;
+    this.front.x = dx;
+  }
+
   stop(group: Container): void {
+    this.front.x = 0;
     if (this.tick) this.app.ticker.remove(this.tick);
     this.tick = null;
     this.behind.visible = false;

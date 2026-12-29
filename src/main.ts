@@ -1,8 +1,8 @@
 import { Application } from 'pixi.js';
 import './styles.css';
 import { preloadFlowers } from './art/textures';
-import { loadProfile, currentLevel } from './state/profile';
-import { Workbench } from './workbench/Workbench';
+import { loadProfile } from './state/profile';
+import { Game } from './game/Game';
 import { STAGE_H, STAGE_W, el } from './ui/dom';
 
 const gameEl = document.getElementById('game')!;
@@ -49,22 +49,21 @@ async function boot(): Promise<void> {
   await preloadFlowers((d, t) => (fill.style.width = `${(d / t) * 100}%`));
 
   const profile = loadProfile();
+  const params = new URLSearchParams(location.search);
   // Dev override: ?level=11 to preview locked content.
-  const q = Number(new URLSearchParams(location.search).get('level'));
-  const level = q >= 1 ? Math.min(11, q) : currentLevel(profile);
-
-  const wb = new Workbench(app, gameEl, profile, level);
-  await wb.mount();
+  const q = Number(params.get('level'));
+  const game = new Game(app, gameEl, profile, q >= 1 ? Math.min(11, q) : undefined);
+  const demo = import.meta.env.DEV ? params.get('demo') : null;
+  const screen = import.meta.env.DEV ? params.get('screen') : null;
+  await game.start(demo ? 'practice' : screen);
   loading.classList.add('out');
   setTimeout(() => loading.remove(), 700);
   if (import.meta.env.DEV) {
-    const params = new URLSearchParams(location.search);
-    const step = params.get('demo');
-    if (step) {
+    (window as unknown as Record<string, unknown>).__game = game;
+    if (demo && game.workbench) {
       const { demoStems } = await import('./dev/demo');
-      await wb.demo(demoStems(), step, params.get('wrap') ?? undefined, params.get('ribbon') ?? undefined);
+      await game.workbench.demo(demoStems(), demo, params.get('wrap') ?? undefined, params.get('ribbon') ?? undefined);
     }
   }
 }
-
 void boot();
