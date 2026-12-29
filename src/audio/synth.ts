@@ -106,19 +106,6 @@ function shimmer(dst: Mono, at: number, dur: number, amp: number, seed: number):
   mixInto(dst, x, at, amp);
 }
 
-/** One page sliding over another: a rising swish that ends in a soft flap. */
-function pageFlip(dst: Mono, at: number, amp: number, seed: number, dur = 0.42): void {
-  const x = biquad(noise(dur, seed), 'bp', (t) => 900 + 3800 * (t / dur), 0.9);
-  shape(x, (t) => {
-    const u = t / dur;
-    return u < 0.7 ? (u / 0.7) ** 1.6 : Math.exp(-(u - 0.7) * 14);
-  });
-  mixInto(dst, x, at, amp);
-  const flap = biquad(noise(0.08, seed + 7), 'lp', 700);
-  shape(flap, ad(0.004, 0.02));
-  mixInto(dst, flap, at + dur * 0.72, amp * 1.4);
-}
-
 /**
  * A slow turn of an old, soft sheet of paper (or a newspaper): a gentle
  * rustle that swells and settles, with sparse papery crackle and no swish.
@@ -225,23 +212,24 @@ export function synthCue(cue: Cue): Mono {
       return normalize(x, 0.26);
     }
     case 'page': {
-      const x = samples(0.5);
-      pageFlip(x, 0, 1, 61);
-      return normalize(x, 0.42);
+      // The same old-paper sound as opening the book, one sheet at a time.
+      const x = samples(0.68);
+      paperTurn(x, 0, 1, 61, 0.6);
+      return normalize(x, 0.36);
     }
     case 'bookOpen': {
       // A soft leather cover lifting, then old pages leafing slowly open.
-      const len = 2.3;
+      // Timed to the animation: done by the time the book lies open (~1.3 s).
+      const len = 1.5;
       const x = samples(len);
       const lift = shape(biquad(noise(0.5, 71), 'lp', 420), (t) => Math.sin((Math.PI * t) / 0.5) ** 2);
       mixInto(x, lift, 0, 0.7);
       const creak = biquad(noise(0.4, 72), 'bp', (t) => 260 + 120 * t, 5);
       shape(creak, (t) => 0.5 * Math.sin((Math.PI * t) / 0.4));
       mixInto(x, creak, 0.05, 0.6);
-      paperTurn(x, 0.32, 1, 80, 0.78);
-      paperTurn(x, 0.95, 0.65, 81, 0.62);
-      paperTurn(x, 1.42, 0.4, 82, 0.55);
-      [2093, 2637, 3136].forEach((f, i) => bell(x, 1.25 + i * 0.12, f, 0.035, 0.45));
+      paperTurn(x, 0.3, 1, 80, 0.62);
+      paperTurn(x, 0.66, 0.6, 81, 0.55);
+      [2093, 2637, 3136].forEach((f, i) => bell(x, 0.62 + i * 0.1, f, 0.03, 0.35));
       return normalize(x, 0.42);
     }
     case 'bookClose': {
