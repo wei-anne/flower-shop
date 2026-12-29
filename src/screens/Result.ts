@@ -5,6 +5,7 @@ import { CATEGORY_LABEL, CATEGORY_MAX, REACTION_LABEL, type Category, type React
 import type { MaturityGain } from '../state/profile';
 import { avatar, button, countUp, modal, ownerAvatar } from './common';
 import { unlockTiles } from './MaturityView';
+import { audio } from '../audio/audio';
 
 const COMMENTS: Record<Reaction, string[]> = {
   masterpiece: ['這……太美了！比我想像的還要好，我一定要拍下來！', '天啊，這束花好像會發光。謝謝你，真的謝謝你！'],
@@ -42,6 +43,7 @@ export function showResult(parent: HTMLElement, order: OrderDef, r: ScoreResult,
   });
   const total = el('span', { class: 'total-num' }, '0');
   countUp(total, 0, r.total, 900, 1600);
+  audio.play(`score_${r.reaction}`, { delay: 2.5 });
 
   const p0 = levelProgress(gain.before);
   const p1 = levelProgress(gain.after);
@@ -100,6 +102,7 @@ export function showResult(parent: HTMLElement, order: OrderDef, r: ScoreResult,
 export function showLevelUp(parent: HTMLElement, gain: MaturityGain, done: () => void): void {
   const levels = LEVELS.filter((l) => l.level > gain.levelBefore && l.level <= gain.levelAfter);
   const top = levels[levels.length - 1];
+  audio.play('levelup', { delay: 0.15 });
   const wrap = modal(parent, 'levelup', [
     el('div', { class: 'levelup-burst' }),
     el('div', { class: 'levelup-label' }, '花藝師升級'),

@@ -81,6 +81,13 @@ export class BouquetView {
     for (const s of this.bouquet.stems) this.flowers.addChild(this.nodes.get(s.uid)!.root);
   }
 
+  /** Frees the wrapping textures (flower textures are shared and kept). */
+  destroy(): void {
+    for (const s of [this.wrapBack, this.wrapFront, this.shadow]) this.swap(s, Texture.EMPTY);
+    this.root.destroy({ children: true });
+    this.nodes.clear();
+  }
+
   headOf(uid: number): Sprite | undefined {
     return this.nodes.get(uid)?.head;
   }

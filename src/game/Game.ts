@@ -1,6 +1,9 @@
 import { Application, Sprite } from 'pixi.js';
 import { svgTexture } from '../art/textures';
-import { workbenchBackdrop } from '../art/sceneArt';
+import { shopBackdrop } from '../art/shopArt';
+import { audio } from '../audio/audio';
+import { openHerbarium, openWorksBook } from '../screens/Books';
+import { showSettings } from '../screens/Settings';
 import type { OrderDef } from '../data/orders';
 import { currentLevel, gainMaturity, saveProfile, unlockedIds, type Profile, type Work } from '../state/profile';
 import { Workbench, type WorkbenchOptions } from '../workbench/Workbench';
@@ -56,15 +59,23 @@ export class Game {
 
   async showHub(): Promise<void> {
     this.clear();
-    this.backdrop = new Sprite(await svgTexture(workbenchBackdrop()));
+    this.backdrop = new Sprite(await svgTexture(shopBackdrop()));
     this.app.stage.addChild(this.backdrop);
-    this.hub = new Hub(this.profile, {
+    const hub = new Hub(this.profile, {
       order: () => this.openOrders(),
       practice: () => void this.startPractice(),
-      maturity: () => showMaturity(this.hub!.root, this.profile),
-      tutorial: () => void this.startTutorial(),
-    });
-    this.gameEl.append(this.hub.root);
+      works: () => openWorksBook(hub.root, this.profile, this.app.renderer, {
+        edit: (w) => void this.startPractice(w),
+        onClose: () => this.hub === hub && hub.render(),
+      }),
+      herbarium: () => openHerbarium(hub.root, this.level),
+      maturity: () => showMaturity(hub.root, this.profile),
+      settings: () => showSettings(hub.root, { tutorial: () => void this.startTutorial() }),
+    }, this.level);
+    this.hub = hub;
+    this.gameEl.append(hub.root);
+    audio.music('shop');
+    audio.ambience(true);
   }
 
   private openOrders(): void {
@@ -77,6 +88,8 @@ export class Game {
 
   private async openWorkbench(opts: Omit<WorkbenchOptions, 'level'>): Promise<Workbench> {
     this.clear();
+    audio.music('workbench');
+    audio.ambience(false);
     const wb = new Workbench(this.app, this.gameEl, this.profile, { ...opts, level: this.level });
     this.wb = wb;
     await wb.mount();

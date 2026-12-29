@@ -6,6 +6,7 @@ import { workbenchBackdrop } from '../art/sceneArt';
 import { Bouquet, DEFAULT_TIE, MAX_SCALE, MAX_STEMS, MIN_SCALE, constrainHead, type Stem } from './bouquet';
 import { BouquetView, createStemNode, layoutStemNode } from './BouquetView';
 import { Showcase } from './Showcase';
+import { audio } from '../audio/audio';
 import { saveProfile, type Profile, type Work } from '../state/profile';
 import { el, toStage } from '../ui/dom';
 import { FAMILY_LABEL, type OrderDef } from '../data/orders';
@@ -389,11 +390,11 @@ export class Workbench {
       }));
     this.palette.replaceChildren(
       el('div', { class: 'panel-title' }, '包裝紙'),
-      list(WRAPS, this.wrapId, (id) => { this.wrapId = id; this.applyWrap(); this.renderWrapPanels(); }),
+      list(WRAPS, this.wrapId, (id) => { audio.play('paper'); this.wrapId = id; this.applyWrap(); this.renderWrapPanels(); }),
     );
     this.info.replaceChildren(
       el('div', { class: 'panel-title' }, '緞帶'),
-      list(RIBBONS, this.ribbonId, (id) => { this.ribbonId = id; this.applyWrap(); this.renderWrapPanels(); }),
+      list(RIBBONS, this.ribbonId, (id) => { audio.play('ribbon'); this.ribbonId = id; this.applyWrap(); this.renderWrapPanels(); }),
       this.opts.order
         ? el('div', { class: 'order-mini' }, [this.orderCard(true)])
         : el('div', { class: 'tips' }, [
@@ -442,6 +443,7 @@ export class Workbench {
   private goWrap(): void {
     this.step = 'wrap';
     this.selected = null;
+    audio.play('paper');
     this.applyWrap();
     this.refresh();
     this.renderWrapPanels();
@@ -463,6 +465,8 @@ export class Workbench {
     this.step = 'done';
     this.refresh();
     this.ui.classList.add('done-mode');
+    audio.play('ribbon', { gain: 0.7 });
+    audio.play('sparkle', { delay: 0.35 });
     await this.showcase.play(this.group, this.view.bounds());
     if (this.opts.onComplete) this.opts.onComplete(this);
     else this.askName();
@@ -555,6 +559,7 @@ export class Workbench {
       this.toast(`一束花最多 ${MAX_STEMS} 枝`);
       return;
     }
+    audio.play('pickup');
     const p = toStage(this.gameEl, e);
     const stem: Stem = { uid: -1, flowerId, colorId, x: p.x, y: p.y, scale: 1, twist: 0 };
     const node = createStemNode(stem);
@@ -621,6 +626,7 @@ export class Workbench {
     }
     const d = this.drag!;
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) < 6) return;
+    if (!d.moved) audio.play('pickup', { gain: 0.8 });
     d.moved = true;
     this.bouquet.move(d.uid, p.x + d.dx, p.y + d.dy);
     this.palette.classList.toggle('drop-remove', p.x < DROP_MIN_X - 20);
@@ -640,6 +646,7 @@ export class Workbench {
       if (p.x > DROP_MIN_X && p.x < DROP_MAX_X) {
         const s = this.bouquet.add(g.flowerId, g.colorId, p.x, p.y);
         if (s) {
+          audio.play('drop');
           this.selected = s.uid;
           this.refresh();
         }
@@ -650,6 +657,7 @@ export class Workbench {
       const d = this.drag;
       this.drag = null;
       this.palette.classList.remove('drop-remove');
+      if (d.moved) audio.play('drop', { gain: 0.8 });
       if (!d.moved) {
         this.bouquet.discardCheckpoint();
       } else if (p.x < DROP_MIN_X - 20) {

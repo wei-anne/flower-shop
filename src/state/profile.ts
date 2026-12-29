@@ -2,6 +2,7 @@ import { FLOWERS } from '../data/flowers';
 import { levelForMaturity } from '../data/levels';
 import { RIBBONS, WRAPS } from '../data/wrapping';
 import type { Stem } from '../workbench/bouquet';
+import { DEFAULT_AUDIO, type AudioSettings } from '../audio/audio';
 
 export interface Work {
   id: string;
@@ -19,12 +20,14 @@ export interface Profile {
   tutorialDone: boolean;
   /** Recently served order ids, newest last, so orders don't repeat back to back. */
   recentOrders: string[];
+  /** Volume settings. */
+  audio: AudioSettings;
 }
 
 const KEY = 'annies-floral-shop/profile';
 
 export function newProfile(): Profile {
-  return { version: 1, maturity: 0, works: [], tutorialDone: false, recentOrders: [] };
+  return { version: 1, maturity: 0, works: [], tutorialDone: false, recentOrders: [], audio: { ...DEFAULT_AUDIO } };
 }
 
 export function loadProfile(storage: Pick<Storage, 'getItem'> = localStorage): Profile {
@@ -33,7 +36,8 @@ export function loadProfile(storage: Pick<Storage, 'getItem'> = localStorage): P
     if (!raw) return newProfile();
     const p = JSON.parse(raw) as Profile;
     if (p.version !== 1) return newProfile();
-    return { ...newProfile(), ...p };
+    const base = newProfile();
+    return { ...base, ...p, audio: { ...base.audio, ...p.audio } };
   } catch {
     return newProfile();
   }

@@ -173,6 +173,14 @@ try {
   const coachStep = () => g.$eval('.coach', (e) => e.dataset.step).catch(() => null);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  const enterShop = async () => {
+    await g.waitForSelector('.opening.in', { timeout: 15000 });
+    await sleep(300);
+    await g.click('.opening');
+    await g.waitForSelector('.opening', { hidden: true, timeout: 8000 });
+  };
+  await enterShop();
+  ok('opening street scene: tap pushes the door open');
   await g.waitForSelector('.owner-dialog', { timeout: 15000 });
   ok('first launch opens the tutorial with the shop owner');
   await clickBtn('繼續');
@@ -203,7 +211,7 @@ try {
   await clickBtn('收進', '.dialog');
   await g.waitForSelector('.owner-dialog');
   await clickBtn('開始營業');
-  await g.waitForSelector('.hub-card');
+  await g.waitForSelector('.hub-obj');
   let pr = await profile();
   pr.tutorialDone && pr.works.length === 1 && pr.works[0].name === '鏈鋸人花束' && pr.maturity === 0
     ? ok('tutorial done: work saved, no maturity, back in the shop') : fail(JSON.stringify(pr).slice(0, 200));
@@ -211,7 +219,7 @@ try {
   await g.screenshot({ path: '.shots/g-hub.png' });
 
   // Order from scratch.
-  await g.click('.hub-card[data-id=order]');
+  await g.click('.hub-obj[data-id=order]');
   await g.waitForSelector('.desk .order-card');
   const orderName = await g.$eval('.desk .order-name', (e) => e.textContent);
   ok(`order desk shows an order from ${orderName}`);
@@ -238,7 +246,7 @@ try {
   total > 0 && pr.maturity === total ? ok(`order scored ${total}, maturity is now ${pr.maturity}`) : fail(`total ${total}, maturity ${pr.maturity}`);
   (await g.$eval('.owner-say p', (e) => e.textContent)).length > 4 ? ok('shop owner gives advice') : fail('no advice');
   await clickBtn('不收藏', '.result');
-  await g.waitForSelector('.hub-card');
+  await g.waitForSelector('.hub-obj');
   ok('result → back to the shop');
 
   // Order from a past work, pushed over a level threshold.
@@ -248,8 +256,9 @@ try {
     localStorage.setItem('annies-floral-shop/profile', JSON.stringify(p));
   });
   await g.reload();
-  await g.waitForSelector('.hub-card');
-  await g.click('.hub-card[data-id=order]');
+  await enterShop();
+  await g.waitForSelector('.hub-obj');
+  await g.click('.hub-obj[data-id=order]');
   await g.waitForSelector('.desk');
   await clickBtn('從作品開始', '.desk');
   await g.waitForSelector('.work-item');
@@ -270,15 +279,64 @@ try {
   const unlocked = await g.$$eval('.levelup .unlock span', (x) => x.map((e) => e.textContent));
   unlocked.includes('鬱金香') ? ok('level up to Lv2 shows 鬱金香 unlocked') : fail(`unlocks ${unlocked}`);
   await clickBtn('太好了');
-  await g.waitForSelector('.hub-card');
+  await g.waitForSelector('.hub-obj');
   pr = await profile();
   pr.works.length === 2 ? ok('modified work saved as a new work') : fail(`works ${pr.works.length}`);
   (await g.$eval('.hub-level .lv', (e) => e.textContent)) === 'Lv.2' ? ok('hub shows Lv.2') : fail('level not shown');
-  await g.click('.hub-card[data-id=maturity]');
+  await g.click('.hub-obj[data-id=maturity]');
   await g.waitForSelector('.maturity');
   await sleep(400);
   await g.screenshot({ path: '.shots/g-maturity.png' });
   (await g.$$('.lv-row.got')).length === 2 ? ok('maturity screen marks Lv1–2 reached') : fail('maturity rows');
+  await clickBtn('關閉', '.maturity');
+
+  // 作品圖鑑: open, picture rendered, flip by button and by drag, rename.
+  await g.click('.hub-obj[data-id=works]');
+  await g.waitForSelector('.book-wrap.ready', { timeout: 5000 });
+  ok('works book opens with the cover animation');
+  await g.waitForFunction(() => document.querySelector('.work-photo')?.src.startsWith('data:image/png'), { timeout: 8000 });
+  ok('work page shows a rendered picture of the bouquet');
+  await g.screenshot({ path: '.shots/g-works.png' });
+  const indicator = () => g.$eval('.book-indicator', (e) => e.textContent);
+  await g.click('.book-arrow.next');
+  await sleep(1000);
+  (await indicator()) === '3–4 / 4' ? ok('arrow turns the page') : fail(`indicator ${await indicator()}`);
+  const left = await (await g.$('.slot.left')).boundingBox();
+  await g.mouse.move(left.x + left.width * 0.3, left.y + left.height * 0.5);
+  await g.mouse.down();
+  for (let i = 1; i <= 10; i++) await g.mouse.move(left.x + left.width * (0.3 + i * 0.07), left.y + left.height * 0.5);
+  await g.mouse.up();
+  await sleep(900);
+  (await indicator()) === '1–2 / 4' ? ok('dragging the left page turns back') : fail(`indicator after drag ${await indicator()}`);
+  await clickBtn('重新命名', '.slot.right');
+  await g.waitForSelector('.book-dialog .name-input');
+  await g.$eval('.book-dialog .name-input', (i) => (i.value = '第一束花'));
+  await clickBtn('儲存', '.book-dialog');
+  pr = await profile();
+  pr.works[0].name === '第一束花' && (await g.$eval('.slot.right .work-title', (e) => e.textContent)) === '第一束花'
+    ? ok('rename updates the page and the save') : fail(`rename ${pr.works[0].name}`);
+  await clickBtn('闔上', '.book-ui');
+  await g.waitForSelector('.book-wrap', { hidden: true });
+
+  // 花語圖鑑: locked flowers darkened, with the unlock level.
+  await g.click('.hub-obj[data-id=herbarium]');
+  await g.waitForSelector('.book-wrap.ready', { timeout: 5000 });
+  const lockedToc = (await g.$$('.toc-item.locked')).length;
+  lockedToc === 9 ? ok('herbarium lists 9 flowers still locked at Lv2') : fail(`locked ${lockedToc}`);
+  await g.evaluate(() => document.querySelector('.toc-item.locked').click());
+  await sleep(1000);
+  (await g.$('.pg-flower.locked .lock-note')) ? ok('locked flower page shows a silhouette and its unlock level') : fail('no locked page');
+  await g.screenshot({ path: '.shots/g-herbarium.png' });
+  await g.keyboard.press('Escape');
+  await g.waitForSelector('.book-wrap', { hidden: true });
+
+  // Settings: volume is saved with the profile.
+  await g.click('.hub-settings');
+  await g.waitForSelector('.settings input.vol');
+  await g.$eval('.settings input.vol', (i) => { i.value = '30'; i.dispatchEvent(new Event('input')); });
+  pr = await profile();
+  pr.audio.music === 0.3 ? ok('music volume saved in settings') : fail(`audio ${JSON.stringify(pr.audio)}`);
+  await clickBtn('關閉', '.settings');
   gErrors.length ? fail(`page errors: ${gErrors.join('\n')}`) : ok('no console errors in the game loop');
   await g.close();
 
