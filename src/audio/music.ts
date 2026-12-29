@@ -78,8 +78,8 @@ function note(v: Voice, t: number, m: number, dur: number, vel: number, timbre: 
 const CH: Record<string, number[]> = {
   F: [41, 53, 57, 60], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], C: [48, 55, 60, 64],
   Dm: [38, 57, 62, 65], Gm: [43, 55, 58, 62], C7: [48, 55, 58, 64],
-  Fmaj7: [41, 53, 57, 60, 64], Am7: [45, 55, 57, 60, 64], Bbmaj7: [46, 57, 58, 62, 65],
-  C6: [48, 55, 57, 60, 64], Dm7: [38, 57, 60, 62, 65], Gm7: [43, 53, 55, 58, 62], Csus: [48, 55, 60, 65],
+  D: [38, 62, 66, 69], Bm: [47, 59, 62, 66], G: [43, 59, 62, 67], A: [45, 61, 64, 69],
+  'F#m': [42, 61, 66, 69], Em: [40, 59, 64, 67], A7: [45, 61, 67, 69],
 };
 
 /** A gentle French-café waltz in F (3/4). [midi, beats] per melody note. */
@@ -91,7 +91,15 @@ const WALTZ_MELODY: [number, number][][] = [
   [[79, 1], [77, 1], [74, 1]], [[76, 1], [74, 1], [72, 1]], [[72, 2], [70, 1]], [[69, 3]],
 ];
 
-const CALM_CHORDS = ['Fmaj7', 'Am7', 'Bbmaj7', 'C6', 'Dm7', 'Gm7', 'Bbmaj7', 'Csus'];
+/** Workbench: 6/8 in D major, dotted quarter = 52. [midi, eighths] per melody note. */
+const WORK_EIGHTH = 60 / 52 / 3;
+const WORK_CHORDS = ['D', 'Bm', 'G', 'A', 'F#m', 'G', 'Em', 'A', 'G', 'A', 'F#m', 'Bm', 'Em', 'A7', 'D', 'D'];
+const WORK_MELODY: [number, number][][] = [
+  [[78, 3], [76, 1], [74, 2]], [[74, 3], [71, 3]], [[71, 2], [74, 1], [79, 3]], [[76, 6]],
+  [[78, 3], [81, 3]], [[83, 2], [81, 1], [79, 3]], [[79, 2], [78, 1], [76, 3]], [[73, 3], [76, 3]],
+  [[79, 3], [83, 3]], [[81, 3], [76, 3]], [[78, 2], [81, 1], [86, 3]], [[83, 6]],
+  [[79, 2], [78, 1], [76, 2], [79, 1]], [[81, 3], [73, 3]], [[74, 2], [78, 1], [81, 3]], [[74, 6]],
+];
 
 function compose(v: Voice, track: Track): number {
   const rng = mulberry32(track === 'shop' ? 7 : 9);
@@ -116,30 +124,35 @@ function compose(v: Voice, track: Track): number {
     }
     return 32 * bar;
   }
-  // Workbench: slower and quieter, rolling arpeggios with no tune to follow.
-  const beat = 60 / 66;
-  const bar = beat * 4;
-  const pattern = [0, 2, 1, 3, 2, 1, 3, 2];
+  // Workbench: a slow lilting 6/8 in D, rolling piano with a music-box tune.
+  const e8 = WORK_EIGHTH;
+  const bar = e8 * 6;
   for (let pass = 0; pass < 2; pass++) {
-    CALM_CHORDS.forEach((name, i) => {
-      const t0 = (pass * 8 + i) * bar;
+    WORK_CHORDS.forEach((name, i) => {
+      const t0 = (pass * 16 + i) * bar;
       const [bass, ...tones] = CH[name];
-      note(v, t0, bass + 12, bar * 0.98, 0.035, 'pad', 0);
-      note(v, t0 + hum(), bass, beat * 3.5, 0.13, 'piano', -0.2);
-      pattern.forEach((k, j) => {
-        if (pass === 0 && j % 2 === 1 && i % 2 === 0) return; // sparser first time
-        const m = tones[k % tones.length] + 12;
-        note(v, t0 + j * (beat / 2) + hum(), m, beat * 0.9, 0.05 + 0.012 * Math.sin(j), 'box', j % 2 ? 0.25 : -0.05);
-      });
+      note(v, t0, bass + 12, bar * 0.98, 0.03, 'pad', 0);
+      const roll = [bass, tones[0], tones[1], tones[2], tones[1], tones[0]];
+      roll.forEach((m, j) => note(v, t0 + j * e8 + hum(), m, e8 * (j === 0 ? 5.5 : 1.6), j === 0 ? 0.12 : 0.05, 'piano', -0.2 + j * 0.05));
+      let at = 0;
+      for (const [m, len] of WORK_MELODY[i]) {
+        const t = t0 + at * e8 + hum();
+        if (pass === 0) note(v, t, m, e8 * len * 0.95, 0.12, 'piano', 0.15);
+        else {
+          note(v, t, m + 12, e8 * len * 0.9, 0.065, 'box', 0.25);
+          note(v, t, m, e8 * len * 0.95, 0.07, 'piano', 0.1);
+        }
+        at += len;
+      }
     });
   }
-  return 16 * bar;
+  return 32 * bar;
 }
 
 const TAIL = 4;
 
 export async function renderTrack(track: Track): Promise<{ channels: Float32Array[]; rate: number }> {
-  const loopSec = track === 'shop' ? 32 * 3 * (60 / 84) : 16 * 4 * (60 / 66);
+  const loopSec = track === 'shop' ? 32 * 3 * (60 / 84) : 32 * 6 * WORK_EIGHTH;
   const ctx = new OfflineAudioContext(2, Math.ceil((loopSec + TAIL) * RATE), RATE);
   const master = ctx.createGain();
   master.gain.value = 0.9;

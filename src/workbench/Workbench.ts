@@ -255,7 +255,9 @@ export class Workbench {
       ),
     );
     const grid = el('div', { class: 'cards' });
-    for (const f of FLOWERS.filter((x) => x.role === this.role)) grid.append(this.flowerCard(f));
+    // Lowest unlock level first, so locked cards read top to bottom in the order they open up.
+    const list = FLOWERS.filter((x) => x.role === this.role).sort((a, b) => a.unlockLevel - b.unlockLevel);
+    for (const f of list) grid.append(this.flowerCard(f));
     this.palette.replaceChildren(tabs, grid, el('div', { class: 'hint' }, '按住花材拖到花束上・拖回這裡可移除'));
   }
 
