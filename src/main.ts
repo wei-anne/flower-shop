@@ -1,0 +1,70 @@
+import { Application } from 'pixi.js';
+import './styles.css';
+import { preloadFlowers } from './art/textures';
+import { loadProfile, currentLevel } from './state/profile';
+import { Workbench } from './workbench/Workbench';
+import { STAGE_H, STAGE_W, el } from './ui/dom';
+
+const gameEl = document.getElementById('game')!;
+
+/** Fit the 1920×1080 design stage into the window, letterboxed and centred. */
+function fitStage(app: Application): void {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+  gameEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  const res = Math.min(2, Math.max(0.5, scale * (window.devicePixelRatio || 1)));
+  if (Math.abs(app.renderer.resolution - res) > 0.01) {
+    app.renderer.resolution = res;
+    app.renderer.resize(STAGE_W, STAGE_H);
+    app.canvas.style.width = `${STAGE_W}px`;
+    app.canvas.style.height = `${STAGE_H}px`;
+  }
+}
+
+async function boot(): Promise<void> {
+  const loading = el('div', { class: 'loading' }, [
+    el('div', { class: 'loading-title' }, "Annie's Floral Shop"),
+    el('div', { class: 'loading-sub' }, '安妮花店'),
+    el('div', { class: 'loading-bar' }, [el('div', { class: 'loading-fill' })]),
+  ]);
+  gameEl.append(loading);
+  const fill = loading.querySelector('.loading-fill') as HTMLElement;
+
+  const app = new Application();
+  await app.init({
+    width: STAGE_W,
+    height: STAGE_H,
+    background: '#0f2420',
+    antialias: true,
+    resolution: 1,
+    autoDensity: false,
+  });
+  app.canvas.style.width = `${STAGE_W}px`;
+  app.canvas.style.height = `${STAGE_H}px`;
+  gameEl.prepend(app.canvas);
+  fitStage(app);
+  window.addEventListener('resize', () => fitStage(app));
+
+  await preloadFlowers((d, t) => (fill.style.width = `${(d / t) * 100}%`));
+
+  const profile = loadProfile();
+  // Dev override: ?level=11 to preview locked content.
+  const q = Number(new URLSearchParams(location.search).get('level'));
+  const level = q >= 1 ? Math.min(11, q) : currentLevel(profile);
+
+  const wb = new Workbench(app, gameEl, profile, level);
+  await wb.mount();
+  loading.classList.add('out');
+  setTimeout(() => loading.remove(), 700);
+  if (import.meta.env.DEV) {
+    const params = new URLSearchParams(location.search);
+    const step = params.get('demo');
+    if (step) {
+      const { demoStems } = await import('./dev/demo');
+      await wb.demo(demoStems(), step, params.get('wrap') ?? undefined, params.get('ribbon') ?? undefined);
+    }
+  }
+}
+
+void boot();

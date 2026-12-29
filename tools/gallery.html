@@ -1,0 +1,12 @@
+<!doctype html><html><body style="margin:0;background:#1c2b28;display:flex;flex-wrap:wrap;gap:6px;padding:10px;font:14px serif;color:#e8dcc0">
+<script type="module">
+import { FLOWERS } from '/src/data/flowers.ts';
+import { buildFlowerArt, svgDataUrl } from '/src/art/flowerArt.ts';
+for (const f of FLOWERS) for (const c of f.colors) {
+  const a = buildFlowerArt(f, c, 1);
+  const d = document.createElement('div');
+  d.style.cssText='width:150px;text-align:center';
+  d.innerHTML = `<img src="${svgDataUrl(a.svg)}" style="max-width:150px;max-height:150px"><div>${f.name}${c.name}</div>`;
+  document.body.append(d);
+}
+</script></body></html>
