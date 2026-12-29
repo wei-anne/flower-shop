@@ -10,7 +10,7 @@ import { showOrderDesk } from '../screens/OrderDesk';
 import { showResult } from '../screens/Result';
 import { pickOrder } from './orderPicker';
 import { scoreBouquet } from './scoring';
-import { recipeImage } from './recipeArt';
+import { tutorialStems } from '../data/tutorialBouquet';
 import { TUTORIAL_WORK_NAME, TutorialCoach, showTutorialIntro, showTutorialOutro } from './Tutorial';
 
 /** Screen flow: shop hub, order desk, workbench (practice / order / tutorial), results. */
@@ -109,12 +109,12 @@ export class Game {
 
   async startTutorial(): Promise<void> {
     const onHub = this.hub !== null;
-    const example = await recipeImage(this.app);
     const begin = async () => {
-      const coach = new TutorialCoach(example);
+      const coach = new TutorialCoach();
       let ready = false;
       const wb = await this.openWorkbench({
         mode: 'tutorial',
+        preset: tutorialStems(),
         onChange: (w) => ready && coach.update(w),
         onComplete: (w) =>
           w.namingDialog({
@@ -132,6 +132,6 @@ export class Game {
     };
     // The owner introduces the task over the shop (or over an empty stage on first launch).
     if (!onHub) await this.showHub();
-    showTutorialIntro(this.hub!.root, example, () => void begin());
+    showTutorialIntro(this.hub!.root, () => void begin());
   }
 }

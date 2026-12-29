@@ -173,6 +173,14 @@ export class Bouquet {
     this.emit();
   }
 
+  /** Replace all stems as one undoable change (e.g. restoring a demonstration). */
+  restore(stems: Stem[]): void {
+    this.checkpoint();
+    this.stems = stems.map((s) => ({ ...s }));
+    this.nextUid = Math.max(this.nextUid, ...stems.map((s) => s.uid + 1));
+    this.emit();
+  }
+
   load(stems: Stem[]): void {
     this.stems = stems.map((s) => ({ ...s }));
     this.nextUid = Math.max(0, ...stems.map((s) => s.uid)) + 1;

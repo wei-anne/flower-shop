@@ -19,6 +19,8 @@ export interface WorkbenchOptions {
   order?: OrderDef;
   /** A past work to start from (its stems and wrapping are copied). */
   start?: Work;
+  /** A demonstration arrangement loaded at start, with a button to restore it. */
+  preset?: Stem[];
   /** Leave the workbench (back to the shop). */
   onExit?: () => void;
   /** Called after the completion showcase; when absent, the naming dialog runs. */
@@ -99,6 +101,7 @@ export class Workbench {
         return h ? h.getBounds().width : 0;
       };
     }
+    if (this.opts.preset) this.bouquet.load(this.opts.preset);
     if (this.opts.start) {
       this.bouquet.load(this.opts.start.stems.map((x) => ({ ...x })));
       this.wrapId = this.opts.start.wrapId;
@@ -365,7 +368,9 @@ export class Workbench {
     del.disabled = idx < 0;
     undo.disabled = !this.bouquet.canUndo;
     clear.disabled = n === 0;
-    this.tools.replaceChildren(back, front, smaller, bigger, del, el('div', { class: 'sep' }), undo, clear, el('div', { class: 'count' }, `${n} / ${MAX_STEMS} 枝`));
+    const preset = this.opts.preset;
+    const restore = preset ? [button('恢復示範', () => { this.selected = null; this.bouquet.restore(preset); })] : [];
+    this.tools.replaceChildren(back, front, smaller, bigger, del, el('div', { class: 'sep' }), undo, ...restore, clear, el('div', { class: 'count' }, `${n} / ${MAX_STEMS} 枝`));
   }
 
   private renderWrapPanels(): void {

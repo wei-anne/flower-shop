@@ -284,28 +284,30 @@ export function wrapFrontSvg(b: BouquetBounds, w: WrapDef, r: RibbonDef): string
     y1: ty + 270,
     shade: 0.5,
   };
+  // Front flaps sit high enough to hide the stems above the tie; the left
+  // flap leans inward a little more than the right one.
   const left: Sheet = {
     d:
       `M${F(tx + 40)} ${F(ty + 60)}` +
-      `C${F(tx - 30)} ${F(ty + 10)} ${F(L - 10)} ${F(ty - 70)} ${F(L - 30)} ${F(ty - 170)}` +
-      `C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}` +
-      `C${F(tx + 40)} ${F(ty - 20)} ${F(tx + 50)} ${F(ty + 20)} ${F(tx + 60)} ${F(ty + 60)}Z`,
-    rim: `M${F(L - 30)} ${F(ty - 170)}C${F(L + 60)} ${F(ty - 150)} ${F(tx - 20)} ${F(ty - 120)} ${F(tx + 60)} ${F(ty - 70)}`,
-    curl: { x1: L - 30, x2: tx + 60, y: ty - 60 },
-    creases: [[tx + 30, ty + 40, (L + tx) / 2 - 10, ty - 140, -12]],
-    y0: ty - 170,
+      `C${F(tx - 30)} ${F(ty + 10)} ${F(L + 20)} ${F(ty - 90)} ${F(L + 30)} ${F(ty - 205)}` +
+      `C${F(L + 100)} ${F(ty - 182)} ${F(tx - 20)} ${F(ty - 152)} ${F(tx + 60)} ${F(ty - 105)}` +
+      `C${F(tx + 40)} ${F(ty - 60)} ${F(tx + 50)} ${F(ty + 20)} ${F(tx + 60)} ${F(ty + 60)}Z`,
+    rim: `M${F(L + 30)} ${F(ty - 205)}C${F(L + 100)} ${F(ty - 182)} ${F(tx - 20)} ${F(ty - 152)} ${F(tx + 60)} ${F(ty - 105)}`,
+    curl: { x1: L + 30, x2: tx + 60, y: ty - 90 },
+    creases: [[tx + 30, ty + 40, (L + tx) / 2 + 10, ty - 195, -12]],
+    y0: ty - 205,
     y1: ty + 60,
   };
   const right: Sheet = {
     d:
       `M${F(tx - 50)} ${F(ty + 64)}` +
-      `C${F(tx + 20)} ${F(ty + 20)} ${F(R)} ${F(ty - 90)} ${F(R + 30)} ${F(ty - 230)}` +
-      `C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}` +
-      `C${F(tx - 40)} ${F(ty - 30)} ${F(tx - 60)} ${F(ty + 20)} ${F(tx - 70)} ${F(ty + 64)}Z`,
-    rim: `M${F(R + 30)} ${F(ty - 230)}C${F(R - 70)} ${F(ty - 190)} ${F(tx + 30)} ${F(ty - 150)} ${F(tx - 60)} ${F(ty - 80)}`,
-    curl: { x1: R + 30, x2: tx - 60, y: ty - 80 },
-    creases: [[tx - 40, ty + 44, (R + tx) / 2 + 20, ty - 190, 14]],
-    y0: ty - 230,
+      `C${F(tx + 20)} ${F(ty + 20)} ${F(R)} ${F(ty - 110)} ${F(R + 30)} ${F(ty - 250)}` +
+      `C${F(R - 70)} ${F(ty - 215)} ${F(tx + 30)} ${F(ty - 180)} ${F(tx - 60)} ${F(ty - 115)}` +
+      `C${F(tx - 40)} ${F(ty - 60)} ${F(tx - 60)} ${F(ty + 20)} ${F(tx - 70)} ${F(ty + 64)}Z`,
+    rim: `M${F(R + 30)} ${F(ty - 250)}C${F(R - 70)} ${F(ty - 215)} ${F(tx + 30)} ${F(ty - 180)} ${F(tx - 60)} ${F(ty - 115)}`,
+    curl: { x1: R + 30, x2: tx - 60, y: ty - 100 },
+    creases: [[tx - 40, ty + 44, (R + tx) / 2 + 20, ty - 230, 14]],
+    y0: ty - 250,
     y1: ty + 64,
     shade: 0.2,
   };

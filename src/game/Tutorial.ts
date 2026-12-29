@@ -23,26 +23,14 @@ function recipeCard(): HTMLElement {
   ]);
 }
 
-/** The example bouquet picture; click to enlarge. */
-export function exampleImage(src: string, cls = ''): HTMLElement {
-  const img = el('img', { class: `example ${cls}`, src, alt: '鏈鋸人花束範例', draggable: 'false' });
-  img.addEventListener('click', () => img.classList.toggle('zoom'));
-  return img;
-}
-
-export function showTutorialIntro(parent: HTMLElement, example: string, start: () => void): void {
+export function showTutorialIntro(parent: HTMLElement, start: () => void): void {
   const pages: (Node | string)[][] = [
     [
-      el('div', { class: 'owner-split' }, [
-        el('div', {}, [
-          el('p', {}, '歡迎來到安妮花店！我是這裡的店長。'),
-          el('p', {}, '最近很多人指定一部動漫主角買給喜歡的女孩子的花，你知道的，就是會變成鏈鋸的那個男生！雖然聽起來很恐怖，但那束花真的很不錯呢。'),
-        ]),
-        exampleImage(example),
-      ]),
+      el('p', {}, '歡迎來到安妮花店！我是這裡的店長。'),
+      el('p', {}, '最近很多人指定一部動漫主角買給喜歡的女孩子的花，你知道的，就是會變成鏈鋸的那個男生！雖然聽起來很恐怖，但那束花真的很不錯呢。'),
     ],
     [
-      el('p', {}, '今天就由你來做做看吧！花材和包裝我都幫你準備好了：'),
+      el('p', {}, '我先在工作台上示範一束給你看，用到的花材和包裝是這些：'),
       recipeCard(),
     ],
   ];
@@ -55,7 +43,7 @@ export function showTutorialIntro(parent: HTMLElement, example: string, start: (
   }, 'primary');
   const render = () => {
     body.replaceChildren(...pages[i]);
-    next.textContent = i < pages.length - 1 ? '繼續' : '開始製作';
+    next.textContent = i < pages.length - 1 ? '繼續' : '看看示範';
   };
   const wrap = modal(parent, 'owner-dialog', [
     el('div', { class: 'owner-head' }, [ownerAvatar('lg'), el('div', { class: 'owner-name' }, '店長')]),
@@ -83,31 +71,13 @@ interface CoachStep {
   done: (wb: Workbench) => boolean;
 }
 
-const count = (wb: Workbench, flowerId: string, colorId?: string) =>
-  wb.stems.filter((s) => s.flowerId === flowerId && (!colorId || s.colorId === colorId)).length;
-
 const STEPS: CoachStep[] = [
   {
-    role: 'main',
-    text: () => '主花是花束的主角。把「白色非洲菊」拖到花束上，放 3 朵以上的奇數枝，看起來比較自然。',
-    done: (wb) => { const n = count(wb, 'gerbera', 'white'); return n >= 3 && n % 2 === 1; },
-  },
-  {
-    role: 'filler',
-    text: () => '接著加配花：粉色六出花、粉色多頭玫瑰和淺藍飛燕草，每種至少 1 枝，填在主花之間。',
-    done: (wb) => count(wb, 'alstroemeria', 'pink') > 0 && count(wb, 'sprayRose', 'pink') > 0 && count(wb, 'delphinium', 'lightblue') > 0,
-  },
-  {
-    role: 'leaf',
-    text: () => '最後是葉材。把「南天竹」放在花束外圍，至少 2 枝，讓花束更有層次。',
-    done: (wb) => count(wb, 'nandina') >= 2,
-  },
-  {
-    text: () => '很好！你可以拖動花朵調整位置，點選花朵後也能放大縮小。滿意了就按右上角的「下一步：包裝」。',
+    text: () => '這是我示範的鏈鋸人花束。你可以拖動花朵換位置、點選花朵後縮小或放大，也能用「前移一層」「後移一層」調整前後。改亂了就按「恢復示範」。滿意了就按右上角的「下一步：包裝」。',
     done: (wb) => wb.currentStep !== 'arrange',
   },
   {
-    text: () => '選「白色霧面紙」和「白色緞帶」，然後按「完成花束」。',
+    text: () => '示範用的是「白色霧面紙」和「白色緞帶」，你也可以換換看。選好後按「完成花束」。',
     done: (wb) => wb.currentStep === 'done',
   },
 ];
@@ -119,8 +89,8 @@ export class TutorialCoach {
   private box = el('div', { class: 'coach' });
   private text = el('p', {});
 
-  constructor(example: string) {
-    this.box.append(ownerAvatar(), this.text, exampleImage(example, 'coach-example'));
+  constructor() {
+    this.box.append(ownerAvatar(), this.text);
   }
 
   attach(wb: Workbench): void {
@@ -129,10 +99,9 @@ export class TutorialCoach {
   }
 
   update(wb: Workbench): void {
-    // Steps can be completed out of order; advance past every satisfied one,
-    // but fall back if the player undoes earlier work while still arranging.
+    // Advance past every satisfied step; going back to arranging restarts the hints.
     while (this.i < STEPS.length && STEPS[this.i].done(wb)) this.i++;
-    while (this.i > 0 && wb.currentStep === 'arrange' && this.i <= 3 && !STEPS[this.i - 1].done(wb)) this.i--;
+    if (wb.currentStep === 'arrange') this.i = 0;
     const step = STEPS[this.i];
     if (!step) {
       this.box.remove();
