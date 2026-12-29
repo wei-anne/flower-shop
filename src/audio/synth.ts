@@ -194,15 +194,31 @@ export function synthCue(cue: Cue): Mono {
       return normalize(x, 0.26);
     }
     case 'paper': {
-      // Crinkling: many tiny bright crackles over a soft swish.
-      const len = 0.75;
-      const x = shape(biquad(noise(len, 31), 'bp', (t) => 1400 + 2000 * Math.sin(t * 5), 0.7), (t) => Math.sin((Math.PI * t) / len) ** 1.5 * 0.5);
+      // A sheet of wrapping paper being unfolded and spread out: crinkles as
+      // the folds open, a soft rustling swell, then the sheet settling flat.
+      const len = 0.8;
+      const x = samples(len);
       const rng = mulberry32(32);
-      for (let k = 0; k < 22; k++) {
-        const d = 0.008 + rng() * 0.03;
-        const c = shape(biquad(noise(d, 40 + k), 'bp', 2200 + rng() * 4500, 2.5), ad(0.001, d / 3));
-        mixInto(x, c, 0.03 + rng() * (len - 0.12), 0.5 + rng() * 0.8);
+      const body = biquad(biquad(noise(0.62, 31), 'bp', (t) => 1300 + 700 * Math.sin((Math.PI * t) / 0.62), 0.55), 'lp', 4200);
+      let g = 1, gi = -1;
+      shape(body, (t) => {
+        const k = Math.floor(t * 110);
+        if (k !== gi) { gi = k; g = 0.5 + rng() * 0.5; }
+        return g * Math.sin(Math.PI * Math.min(1, t / 0.62)) ** 1.3;
+      });
+      mixInto(x, body, 0.02, 0.55);
+      // Crinkles, densest while the folds open.
+      for (let k = 0; k < 34; k++) {
+        const at = 0.02 + Math.pow(rng(), 1.6) * 0.5;
+        const d = 0.004 + rng() * 0.016;
+        const c = shape(biquad(noise(d, 40 + k), 'bp', 1800 + rng() * 3800, 2), ad(0.0008, d / 3));
+        mixInto(x, c, at, 0.35 + rng() * 0.55);
       }
+      // The sheet opening out and coming to rest on the table.
+      const flap = shape(biquad(noise(0.14, 37), 'lp', 700), ad(0.012, 0.035));
+      mixInto(x, flap, 0.5, 0.6);
+      const rest = shape(biquad(noise(0.16, 38), 'bp', 1100, 0.7), ad(0.01, 0.05));
+      mixInto(x, rest, 0.56, 0.18);
       return normalize(x, 0.32);
     }
     case 'ribbon': {
