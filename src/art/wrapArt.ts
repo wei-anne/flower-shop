@@ -352,7 +352,7 @@ interface RibbonStyle {
 const RIBBON_STYLE: Record<RibbonDef['style'], RibbonStyle> = {
   satin: { width: 18, loopW: 92, loopH: 50, tailLen: 220, turns: 0.9, opacity: 1 },
   organza: { width: 30, loopW: 110, loopH: 62, tailLen: 210, turns: 0.7, opacity: 0.6 },
-  thin: { width: 7, loopW: 70, loopH: 40, tailLen: 290, turns: 1.6, opacity: 1 },
+  thin: { width: 7, loopW: 104, loopH: 28, tailLen: 290, turns: 1.6, opacity: 1 },
   lace: { width: 22, loopW: 96, loopH: 52, tailLen: 230, turns: 0.6, opacity: 0.95 },
 };
 
@@ -416,11 +416,13 @@ function bowLoop(s: Svg, x: number, y: number, dir: number, r: RibbonDef, st: Ri
   const outer = `M${o(4, -bw * 0.35)}C${o(W * 0.3, -H * 1.25)} ${o(W * 1.02, -H * 1.15)} ${o(W, -H * 0.2)}C${o(W * 0.98, H * 0.55)} ${o(W * 0.4, H * 0.55)} ${o(4, bw * 0.35)}Z`;
   const inner = `M${o(bw * 0.9, -bw * 0.1)}C${o(W * 0.36, -H * 1.25 + bw * 1.1)} ${o(W - bw * 0.6, -H * 1.15 + bw)} ${o(W - bw * 0.8, -H * 0.2)}C${o(W - bw * 0.9, H * 0.55 - bw)} ${o(W * 0.42, H * 0.55 - bw * 0.9)} ${o(bw * 0.9, bw * 0.1)}Z`;
   // Visible inside face of the loop (darker), seen through the opening.
-  // Same material as the outside, just a little shaded by the loop itself.
-  s.path(inner, { fill: mix(base, lo, 0.25), 'fill-opacity': r.style === 'organza' ? 0.5 : 0.95 });
-  s.path(inner, {
-    fill: s.linear(x, y - H, x, y + H * 0.5, [[0, lo, 0], [1, lo, 0.45]]),
-  });
+  // The loop is hollow: the wrap shows through the opening. Only a thin
+  // sliver of the loop's inside face is visible along the lower inner edge.
+  const lip = Math.max(3, bw * 0.45);
+  const sliver =
+    `M${o(W - bw * 0.8, -H * 0.2)}C${o(W - bw * 0.9, H * 0.55 - bw)} ${o(W * 0.42, H * 0.55 - bw * 0.9)} ${o(bw * 0.9, bw * 0.1)}` +
+    `C${o(W * 0.42, H * 0.55 - bw * 0.9 - lip)} ${o(W - bw * 0.9 - lip * 0.6, H * 0.55 - bw - lip)} ${o(W - bw * 0.8, -H * 0.2)}Z`;
+  s.path(sliver, { fill: mix(base, lo, 0.45), 'fill-opacity': r.style === 'organza' ? 0.5 : 0.9 });
   // The ring itself (outer minus inner hole, top part only: lower lip overlaps the inner face).
   const sheen = s.linear(x, y - H * 1.1, x + dir * W, y + H * 0.4, [
     [0, mix(base, lo, 0.4)],
