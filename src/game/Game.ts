@@ -4,6 +4,7 @@ import { shopBackdrop } from '../art/shopArt';
 import { audio } from '../audio/audio';
 import { openHerbarium, openWorksBook } from '../screens/Books';
 import { showSettings } from '../screens/Settings';
+import { workImage } from './workImage';
 import type { OrderDef } from '../data/orders';
 import { currentLevel, gainMaturity, saveProfile, unlockedIds, type Profile, type Work } from '../state/profile';
 import { Workbench, type WorkbenchOptions } from '../workbench/Workbench';
@@ -71,7 +72,7 @@ export class Game {
       herbarium: () => openHerbarium(hub.root, this.level),
       maturity: () => showMaturity(hub.root, this.profile),
       settings: () => showSettings(hub.root, { tutorial: () => void this.startTutorial() }),
-    }, this.level);
+    });
     this.hub = hub;
     this.gameEl.append(hub.root);
     audio.music('shop');
@@ -83,6 +84,7 @@ export class Game {
     showOrderDesk(this.hub.root, this.profile, {
       pick: () => pickOrder(unlockedIds(this.level).flowers, this.profile.recentOrders),
       start: (order, from) => void this.startOrder(order, from),
+      image: (w) => workImage(this.app.renderer, w),
     });
   }
 
@@ -128,6 +130,11 @@ export class Game {
       const wb = await this.openWorkbench({
         mode: 'tutorial',
         preset: tutorialStems(),
+        onExit: () => {
+          this.profile.tutorialDone = true;
+          saveProfile(this.profile);
+          void this.showHub();
+        },
         onChange: (w) => ready && coach.update(w),
         onComplete: (w) =>
           w.namingDialog({
@@ -145,6 +152,9 @@ export class Game {
     };
     // The owner introduces the task over the shop (or over an empty stage on first launch).
     if (!onHub) await this.showHub();
-    showTutorialIntro(this.hub!.root, () => void begin());
+    showTutorialIntro(this.hub!.root, () => void begin(), () => {
+      this.profile.tutorialDone = true;
+      saveProfile(this.profile);
+    });
   }
 }

@@ -23,7 +23,7 @@ function recipeCard(): HTMLElement {
   ]);
 }
 
-export function showTutorialIntro(parent: HTMLElement, start: () => void): void {
+export function showTutorialIntro(parent: HTMLElement, start: () => void, leave: () => void): void {
   const pages: (Node | string)[][] = [
     [
       el('p', {}, '歡迎來到安妮花店！我是這裡的店長。'),
@@ -48,7 +48,7 @@ export function showTutorialIntro(parent: HTMLElement, start: () => void): void 
   const wrap = modal(parent, 'owner-dialog', [
     el('div', { class: 'owner-head' }, [ownerAvatar('lg'), el('div', { class: 'owner-name' }, '店長')]),
     body,
-    el('div', { class: 'dialog-actions' }, [next]),
+    el('div', { class: 'dialog-actions' }, [button('回到店裡', () => { wrap.remove(); leave(); }), next]),
   ]);
   render();
 }

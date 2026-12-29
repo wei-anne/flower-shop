@@ -1,10 +1,8 @@
 import { el } from '../ui/dom';
 import { LEVELS, levelForMaturity } from '../data/levels';
-import { FLOWERS } from '../data/flowers';
 import type { Profile } from '../state/profile';
 import { svgDataUrl } from '../art/flowerArt';
-import { flowerTexture } from '../art/textures';
-import { COUNTER_TOP, SHELVES, certificateSvg, clipboardSvg, shelfPotSvg, standingBookSvg, vaseSvg, workTableSvg } from '../art/shopArt';
+import { COUNTER_TOP, certificateSvg, clipboardSvg, standingBookSvg, vaseSvg, workTableSvg } from '../art/shopArt';
 
 export interface HubActions {
   order(): void;
@@ -38,7 +36,7 @@ const img = (src: string, cls = '', style = '') => el('img', { class: cls, src, 
 export class Hub {
   readonly root: HTMLElement;
 
-  constructor(private profile: Profile, private actions: HubActions, private level: number) {
+  constructor(private profile: Profile, private actions: HubActions) {
     this.root = el('div', { class: 'hub' });
     this.render();
   }
@@ -53,7 +51,7 @@ export class Hub {
       { id: 'practice', title: '練習', sub: '在工作台自由創作', svg: workTableSvg(), x: 1440, y: 600, w: 460, h: 330 },
       { id: 'order', title: '接單', sub: '翻開訂單夾，替客人做花', svg: clipboardSvg(), x: 470, y: COUNTER_TOP - 238, w: 200, h: 250 },
       { id: 'works', title: '作品圖鑑', sub: `收藏了 ${p.works.length} 件作品`, svg: standingBookSvg('leather'), x: 1090, y: COUNTER_TOP - 226, w: 150, h: 230 },
-      { id: 'herbarium', title: '花語圖鑑', sub: '植物圖鑑書', svg: standingBookSvg('botanical'), x: 1212, y: COUNTER_TOP - 222, w: 150, h: 230 },
+      { id: 'herbarium', title: '花語圖鑑', sub: '植物圖鑑書', svg: standingBookSvg('botanical'), x: 1212, y: COUNTER_TOP - 226, w: 150, h: 230 },
     ];
     const handlers: Record<string, () => void> = {
       order: this.actions.order,
@@ -97,35 +95,9 @@ export class Hub {
     );
   }
 
-  /** Flowers on the shelves and in a vase on the counter: the unlocked ones. */
+  /** The flower vase on the counter. */
   private decor(): HTMLElement[] {
-    const open = FLOWERS.filter((f) => f.unlockLevel <= this.level);
-    const pots: [number, number, string, string][] = [
-      [250, SHELVES[0], '#c9b9a0', '#8d7f6a'],
-      [320, SHELVES[1], '#b86e45', '#7d4527'],
-      [190, SHELVES[2], '#d9d2c4', '#a39b8c'],
-      [420, SHELVES[1], '#8b939a', '#5d666e'],
-    ];
-    const out: HTMLElement[] = [];
-    pots.forEach(([x, y, c1, c2], i) => {
-      const f = open[i % open.length];
-      const heads = Array.from({ length: f.role === 'leaf' ? 3 : 4 }, (_, k) => {
-        const c = f.colors[(k + i) % f.colors.length];
-        const dx = (k - 1.5) * 26, dy = -Math.abs(1.5 - k) * -8 - 18;
-        return img(flowerTexture(f.id, c.id).url, 'decor-head', `left:${45 + dx}px;top:${dy}px;transform:translate(-50%,-50%) rotate(${(k - 1.5) * 14}deg)`);
-      });
-      out.push(el('div', { class: 'decor-pot', style: `left:${x - 45}px;top:${y - 70}px` }, [...heads, img(svgDataUrl(shelfPotSvg(c1, c2)), 'decor-pot-art')]));
-    });
-    // Counter vase: a small mixed posy.
-    const posy = open.filter((f) => f.role !== 'leaf').slice(0, 5);
-    const greens = open.filter((f) => f.role === 'leaf').slice(0, 2);
-    const vaseHeads = [...greens, ...posy].map((f, k, arr) => {
-      const t = arr.length <= 1 ? 0.5 : k / (arr.length - 1);
-      const x = 45 + (t - 0.5) * 90, y = -24 - Math.sin(t * Math.PI) * 30;
-      return img(flowerTexture(f.id, f.colors[0].id).url, 'decor-head big', `left:${x}px;top:${y}px;transform:translate(-50%,-50%) rotate(${(t - 0.5) * 40}deg)`);
-    });
-    out.push(el('div', { class: 'decor-vase', style: `left:${840}px;top:${COUNTER_TOP - 106}px` }, [...vaseHeads, img(svgDataUrl(vaseSvg()), 'decor-vase-art')]));
-    return out;
+    return [img(svgDataUrl(vaseSvg()), 'decor-vase', `left:${800}px;top:${COUNTER_TOP - 234}px`)];
   }
 }
 

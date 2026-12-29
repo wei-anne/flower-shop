@@ -1,4 +1,5 @@
 import { Svg, fmt as F, leafPath, mulberry32 } from './svg';
+import { PAL, glassVase, plant, terracottaPot, trough } from './decorArt';
 
 /**
  * Inside Annie's Floral Shop: teal panelled walls, an arched window onto the
@@ -91,27 +92,28 @@ export function shopBackdrop(): string {
     s.path(`M${sx} ${y}h${sw}v18h-${sw}Z`, { fill: s.linear(0, y, 0, y + 18, [[0, '#8a5c36'], [1, '#4f311b']]) });
     s.path(`M${sx} ${y + 18}h${sw}v14h-${sw}Z`, { fill: '#000', opacity: 0.25 });
   }
-  // Pots, bottles and a watering can on the shelves.
-  const pot = (x: number, y: number, w: number, h: number, c1: string, c2: string) => {
-    s.path(`M${x - w / 2} ${y - h}h${w}l-${w * 0.12} ${h}h-${w * 0.76}Z`, { fill: s.linear(x - w / 2, 0, x + w / 2, 0, [[0, c2], [0.4, c1], [1, c2]]) });
-    s.path(`M${x - w / 2 - 4} ${y - h}h${w + 8}v10h-${w + 8}Z`, { fill: c1 });
-  };
+  // Plants on the shelves: two long planter boxes, pots and glass bottles.
   const bottle = (x: number, y: number, h: number, tint: string) => {
     s.path(`M${x - 16} ${y}v-${h * 0.6}q0-14 10-18v-${h * 0.3}h12v${h * 0.3}q10 4 10 18v${h * 0.6}Z`, { fill: tint, opacity: 0.55 });
     s.path(`M${x - 10} ${y - 6}v-${h * 0.5}`, { stroke: '#fff', 'stroke-width': 3, opacity: 0.25 });
   };
-  pot(150, SHELVES[0], 70, 56, '#b86e45', '#7d4527');
-  bottle(420, SHELVES[0], 70, '#7fa89a');
-  bottle(470, SHELVES[0], 54, '#a7b98a');
-  pot(500, SHELVES[1], 64, 50, '#c9b9a0', '#8d7f6a');
-  bottle(120, SHELVES[1], 64, '#9ab3c4');
-  pot(130, SHELVES[2], 80, 60, '#8b939a', '#5d666e');
-  pot(470, SHELVES[2], 76, 58, '#b86e45', '#7d4527');
-  // Ribbon spools.
-  for (const [x, c] of [[300, '#e9dcc4'], [338, '#d79aa6'], [376, '#2f3f6b']] as const) {
-    s.ellipse(x, SHELVES[2] - 22, 16, 22, { fill: c });
-    s.ellipse(x, SHELVES[2] - 22, 6, 8, { fill: '#3a2414' });
-  }
+  const [s0, s1, s2] = SHELVES;
+  // Top shelf: a long planter of pink roses and white daisies, plus bottles.
+  plant(s, 51, 200, s0 - 52, 230, 120, { bloom: 'rose', colors: PAL.pink, count: 5 });
+  plant(s, 52, 210, s0 - 50, 200, 90, { bloom: 'daisy', colors: PAL.white, count: 4 });
+  trough(s, 205, s0, 260, 56);
+  bottle(420, s0, 70, '#7fa89a');
+  bottle(470, s0, 54, '#a7b98a');
+  // Middle shelf: bottle, lavender and a hydrangea pot.
+  bottle(110, s1, 64, '#9ab3c4');
+  plant(s, 53, 230, s1 - 54, 110, 120, { bloom: 'lavender', colors: PAL.lilac, count: 8 });
+  terracottaPot(s, 230, s1, 110, 58);
+  plant(s, 54, 400, s1 - 54, 120, 92, { bloom: 'hydrangea', colors: PAL.blue, count: 2 });
+  terracottaPot(s, 400, s1, 110, 58);
+  // Bottom shelf: a second long planter of peach and yellow blooms.
+  plant(s, 55, 230, s2 - 52, 250, 110, { bloom: 'round', colors: PAL.peach, count: 6 });
+  plant(s, 56, 240, s2 - 50, 210, 80, { bloom: 'round', colors: PAL.yellow, count: 4 });
+  trough(s, 235, s2, 280, 56, '#d8e3d4', '#9fb39a');
 
   // Hanging ivy from the beam.
   const vine = s.linear(0, 0, 0, 300, [[0, '#3b6b45'], [1, '#22432f']]);
@@ -246,19 +248,12 @@ export function workTableSvg(): string {
   return s.toString();
 }
 
-/** A small glass vase for the counter. */
+/** A glass vase of flowers for the counter. */
 export function vaseSvg(): string {
-  const s = new Svg(90, 110);
-  s.path('M20 10h50q-4 30 8 60q8 24-10 36H22Q4 94 12 70q12-30 8-60Z', { fill: '#d6ebe6', opacity: 0.42 });
-  s.path('M26 20q-2 30-8 54', { stroke: '#fff', 'stroke-width': 4, opacity: 0.35, fill: 'none' });
-  s.path('M16 70q30 8 58 0v4q-30 30-58 0Z', { fill: '#9cc2b8', opacity: 0.4 });
-  return s.toString();
-}
-
-/** A pot or vase on the shelf to hold DOM flowers. */
-export function shelfPotSvg(c1: string, c2: string): string {
-  const s = new Svg(90, 70);
-  s.path('M8 8h74l-10 60H18Z', { fill: s.linear(8, 0, 82, 0, [[0, c2], [0.4, c1], [1, c2]]) });
-  s.path('M4 4h82v10H4Z', { fill: c1 });
+  const s = new Svg(200, 240);
+  plant(s, 61, 100, 160, 150, 150, { bloom: 'tulip', colors: PAL.pink, count: 4 });
+  plant(s, 62, 100, 160, 120, 120, { bloom: 'daisy', colors: PAL.white, count: 4 });
+  plant(s, 63, 96, 162, 90, 90, { bloom: 'round', colors: PAL.peach, count: 2 });
+  glassVase(s, 100, 236, 90, 86);
   return s.toString();
 }

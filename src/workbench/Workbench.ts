@@ -237,7 +237,7 @@ export class Workbench {
       const next = button('下一步：包裝', () => this.goWrap(), 'primary');
       next.disabled = n < 3;
       next.title = n < 3 ? '至少插 3 枝花材' : '';
-      const leave = this.opts.onExit && this.opts.mode !== 'tutorial' ? [button('回到店裡', () => this.confirmExit())] : [];
+      const leave = this.opts.onExit ? [button('回到店裡', () => this.confirmExit())] : [];
       this.topActions.replaceChildren(...leave, next);
     } else if (this.step === 'wrap') {
       this.topActions.replaceChildren(button('返回插花', () => this.goArrange()), button('完成花束', () => this.finish(), 'primary'));
@@ -422,14 +422,14 @@ export class Workbench {
   }
 
   private confirmExit(): void {
-    if (!this.bouquet.stems.length) {
+    if (!this.bouquet.stems.length && this.opts.mode !== 'tutorial') {
       this.opts.onExit?.();
       return;
     }
     const wrap = el('div', { class: 'dialog-wrap center' });
     wrap.append(el('div', { class: 'dialog small' }, [
       el('div', { class: 'dialog-title' }, '要離開工作台嗎？'),
-      el('p', { class: 'muted center' }, this.opts.order ? '這張訂單會先放回訂單夾，花束不會保留。' : '這束花還沒完成，離開後不會保留。'),
+      el('p', { class: 'muted center' }, this.opts.mode === 'tutorial' ? '教學還沒完成。之後可以在店裡右上角的設定重看新手教學。' : this.opts.order ? '這張訂單會先放回訂單夾，花束不會保留。' : '這束花還沒完成，離開後不會保留。'),
       el('div', { class: 'dialog-actions' }, [
         button('繼續製作', () => wrap.remove()),
         button('離開', () => this.opts.onExit?.(), 'primary'),

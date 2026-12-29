@@ -2,11 +2,13 @@ import { el } from '../ui/dom';
 import type { OrderDef } from '../data/orders';
 import { FLOWER_BY_ID } from '../data/flowers';
 import type { Profile, Work } from '../state/profile';
-import { button, flowerImg, modal, orderDetails } from './common';
+import { button, modal, orderDetails } from './common';
 
 export interface OrderDeskHandlers {
   pick(): OrderDef;
   start(order: OrderDef, from?: Work): void;
+  /** Rendered picture of a saved bouquet. */
+  image(work: Work): Promise<string>;
 }
 
 /** The order clipboard: read a request, then start from scratch or from a past work. */
@@ -33,11 +35,12 @@ export function showOrderDesk(parent: HTMLElement, profile: Profile, h: OrderDes
 
   const showWorks = () => {
     const list = el('div', { class: 'work-list' }, [...profile.works].reverse().map((w) => {
-      const kinds = [...new Map(w.stems.map((s) => [`${s.flowerId}:${s.colorId}`, s])).values()].slice(0, 6);
+      const pic = el('img', { class: 'work-pic', alt: w.name, draggable: 'false' }) as HTMLImageElement;
+      void h.image(w).then((url) => (pic.src = url));
       return el('button', { class: 'work-item', onclick: () => { close(); h.start(order, w); } }, [
-        el('div', { class: 'work-flowers' }, kinds.map((s) => flowerImg(s.flowerId, s.colorId))),
+        el('div', { class: 'work-pic-box' }, [pic]),
         el('div', { class: 'work-name' }, w.name),
-        el('div', { class: 'work-meta' }, `${new Date(w.createdAt).toLocaleDateString('zh-TW')}・${w.stems.length} 枝・${[...new Set(w.stems.map((s) => FLOWER_BY_ID[s.flowerId].name))].slice(0, 3).join('、')}`),
+        el('div', { class: 'work-meta' }, `${new Date(w.createdAt).toLocaleDateString('zh-TW')}・${w.stems.length} 枝・${[...new Set(w.stems.map((s) => FLOWER_BY_ID[s.flowerId].name))].join('、')}`),
       ]);
     }));
     body.replaceChildren(

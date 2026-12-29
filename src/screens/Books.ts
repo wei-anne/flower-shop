@@ -188,7 +188,7 @@ export function openHerbarium(parent: HTMLElement, level: number, onClose?: () =
       return el('div', { class: 'pg pg-flower locked' }, [
         el('div', { class: 'pg-head' }, [el('span', {}, no), el('span', {}, '')]),
         specimen,
-        el('div', { class: 'lock-note' }, [el('div', { class: 'lock-icon' }), `花藝師 Lv.${f.unlockLevel} 解鎖`]),
+        el('div', { class: 'lock-note' }, [el('div', { class: 'pg-lock' }), `花藝師 Lv.${f.unlockLevel} 解鎖`]),
       ]);
     }
     const lore = FLOWER_LORE[f.id];

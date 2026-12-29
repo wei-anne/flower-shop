@@ -198,7 +198,7 @@ try {
   (await stemCount()) === 25 ? ok('恢復示範 brings the demo back') : fail(`after restore ${await stemCount()}`);
   await g.screenshot({ path: '.shots/g-tutorial-arrange.png' });
   (await g.evaluate(() => [...document.querySelectorAll('.top-actions .btn')].some((b) => b.textContent === '回到店裡')))
-    ? fail('tutorial should not offer leaving') : ok('tutorial has no leave button');
+    ? ok('tutorial offers going back to the shop') : fail('tutorial has no leave button');
   await clickBtn('下一步', '.top-actions');
   await g.waitForSelector('.wrap-item');
   (await coachStep()) === '1' ? ok('wrap step coach') : fail(`coach step ${await coachStep()}`);
@@ -262,6 +262,9 @@ try {
   await g.waitForSelector('.desk');
   await clickBtn('從作品開始', '.desk');
   await g.waitForSelector('.work-item');
+  await g.waitForFunction(() => document.querySelector('.work-pic')?.src.startsWith('data:image/png'), { timeout: 8000 });
+  ok('past-work picker shows the bouquet picture');
+  await g.screenshot({ path: '.shots/g-from-work.png' });
   await g.click('.work-item');
   await g.waitForSelector('.wb.mode-order');
   (await g.$eval('.count', (e) => parseInt(e.textContent))) === 25 ? ok('starting from a past work loads its 25 stems') : fail('work not loaded');

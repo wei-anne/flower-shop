@@ -195,12 +195,3 @@ export function glassSvg(w: number, h: number): string {
   s.path(`M0 ${h * 0.3}h${w}`, { stroke: '#10241b', 'stroke-width': 5 });
   return s.toString();
 }
-
-/** A zinc florist's bucket. */
-export function bucketSvg(): string {
-  const s = new Svg(120, 110);
-  s.path('M10 14h100l-12 92H22Z', { fill: s.linear(10, 0, 110, 0, [[0, '#7d8790'], [0.35, '#c9d0d6'], [0.6, '#9aa4ac'], [1, '#68717a']]) });
-  s.ellipse(60, 14, 50, 9, { fill: '#5d666e' });
-  s.path('M14 30h92M18 80h84', { stroke: '#5d666e', 'stroke-width': 2, opacity: 0.6 });
-  return s.toString();
-}

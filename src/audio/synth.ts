@@ -133,7 +133,7 @@ export const CUES: Cue[] = [
 
 /** How much of each cue goes to the shared reverb. */
 export const CUE_WET: Record<Cue, number> = {
-  click: 0.05, pickup: 0.08, drop: 0.08, paper: 0.12, ribbon: 0.12, sparkle: 0.45, levelup: 0.5,
+  click: 0.12, pickup: 0.08, drop: 0.08, paper: 0.12, ribbon: 0.12, sparkle: 0.45, levelup: 0.5,
   doorbell: 0.4, bookOpen: 0.3, page: 0.15,
   score_okay: 0.4, score_satisfied: 0.4, score_delighted: 0.45, score_masterpiece: 0.5,
 };
@@ -148,17 +148,19 @@ function chimes(notes: number[], step: number, len: number, amp: number, shimmer
 export function synthCue(cue: Cue): Mono {
   switch (cue) {
     case 'click': {
-      const x = samples(0.09);
-      const w0 = 1500, w1 = 820;
-      let ph = 0;
+      // A soft wooden "tok", like a felt mallet on a marimba bar.
+      const x = samples(0.22);
+      const f = 523; // C5
       for (let i = 0; i < x.length; i++) {
         const t = i / SR;
-        ph += (2 * Math.PI * (w1 + (w0 - w1) * Math.exp(-t / 0.012))) / SR;
-        x[i] = Math.sin(ph) * Math.exp(-t / 0.018);
+        const att = Math.min(1, t / 0.004);
+        x[i] = att * (Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.07)
+          + 0.18 * Math.sin(2 * Math.PI * f * 3.9 * t) * Math.exp(-t / 0.018)
+          + 0.35 * Math.sin(2 * Math.PI * f * 0.5 * t) * Math.exp(-t / 0.04));
       }
-      const n = shape(biquad(noise(0.02, 3), 'bp', 3200, 1.2), ad(0.001, 0.004));
-      mixInto(x, n, 0, 0.4);
-      return normalize(x, 0.3);
+      const n = shape(biquad(noise(0.03, 3), 'lp', 1400), ad(0.002, 0.006));
+      mixInto(x, n, 0, 0.25);
+      return normalize(biquad(x, 'lp', 3000), 0.24);
     }
     case 'pickup': {
       const x = biquad(noise(0.24, 11), 'bp', (t) => 2400 + 6000 * t, 1.1);
