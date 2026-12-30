@@ -22,7 +22,9 @@ export const DEFAULT_AUDIO: AudioSettings = { music: 0.6, sfx: 0.8, muted: false
 const BASE = `${import.meta.env.BASE_URL}audio/`;
 
 const MUSIC_LEVEL = 0.55;
-const AMBIENCE_LEVEL = 0.16;
+const AMBIENCE_LEVEL = 0.112;
+/** Overall level of sound effects relative to the settings slider (music unaffected). */
+const SFX_LEVEL = 0.7;
 const FADE = 1.6;
 
 class AudioManager {
@@ -111,8 +113,8 @@ class AudioManager {
     const s = this.settings;
     this.master.gain.setTargetAtTime(s.muted ? 0 : 1, t, 0.05);
     this.musicBus.gain.setTargetAtTime(s.music * MUSIC_LEVEL, t, 0.05);
-    this.sfxBus.gain.setTargetAtTime(s.sfx, t, 0.05);
-    this.sfxWet.gain.setTargetAtTime(s.sfx, t, 0.05);
+    this.sfxBus.gain.setTargetAtTime(s.sfx * SFX_LEVEL, t, 0.05);
+    this.sfxWet.gain.setTargetAtTime(s.sfx * SFX_LEVEL, t, 0.05);
   }
 
   private buffer(cue: Cue): AudioBuffer {

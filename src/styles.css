@@ -680,10 +680,12 @@ html, body {
 .hub-obj.label-below .hub-obj-label { bottom: auto; top: calc(100% + 14px); }
 .hub-obj:hover .hub-obj-label, .hub-obj.pressed .hub-obj-label { opacity: 1; transform: translate(-50%, 0); }
 @media (hover: none) {
-  .hub-obj-label { opacity: 0.92; transform: translate(-50%, 0); padding: 6px 14px; }
+  .hub-obj-label { opacity: 0.92; transform: translate(-50%, 0); padding: 6px 12px; }
   .hub-obj-label small { display: none; }
-  .hub-obj-label b { font-size: 22px; }
-  .hub-obj[data-id=herbarium] .hub-obj-label { bottom: auto; top: calc(100% + 40px); }
+  .hub-obj-label b { font-size: 22px; letter-spacing: 0.08em; }
+  /* The two books stand side by side: nudge their labels apart so both fit above. */
+  .hub-obj[data-id=works] .hub-obj-label { transform: translate(calc(-50% - 10px), 0); }
+  .hub-obj[data-id=herbarium] .hub-obj-label { transform: translate(calc(-50% + 10px), 0); }
 }
 .hub-settings {
   position: absolute;
