@@ -22,7 +22,7 @@ export const DEFAULT_AUDIO: AudioSettings = { music: 0.6, sfx: 0.8, muted: false
 const BASE = `${import.meta.env.BASE_URL}audio/`;
 
 const MUSIC_LEVEL = 0.55;
-const AMBIENCE_LEVEL = 0.112;
+const AMBIENCE_LEVEL = 0.16;
 /** Overall level of sound effects relative to the settings slider (music unaffected). */
 const SFX_LEVEL = 0.7;
 const FADE = 1.6;

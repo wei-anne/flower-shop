@@ -48,7 +48,7 @@ export function showOpening(parent: HTMLElement, enter: () => Promise<void>): vo
     // Phones/tablets: take the whole screen where the browser allows it.
     if (LITE && canFullscreen()) setFullscreen(true);
     audio.unlock();
-    audio.play('doorbell', { delay: 0.12 });
+    audio.play('doorbell', { delay: 0.12, gain: 0.7 });
     root.classList.add('enter');
     await wait(1900);
     await enter();
