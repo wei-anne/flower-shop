@@ -992,3 +992,107 @@ html.lite .work-photo, html.lite .specimen-img,
 html.lite .cover-corner svg, html.lite .cover-emblem svg,
 html.lite .spark.star { filter: none; }
 html.lite .spark { box-shadow: none; }
+
+/* ---------------------------------------------------------------- phones & tablets: readability
+   A phone shows the 1920×1080 stage at about 0.36×, so 22px text lands near 8px.
+   Lift text sizes (about +25%) and enlarge touch targets; layout stays the same. */
+html.lite .title-sub { font-size: 28px; }
+html.lite .steps { font-size: 28px; }
+html.lite .panel-title { font-size: 32px; }
+html.lite .tab { font-size: 30px; letter-spacing: 0.1em; }
+html.lite .card-name { font-size: 26px; letter-spacing: 0.04em; }
+html.lite .lock { font-size: 19px; }
+html.lite .lock-icon { font-size: 15px; }
+html.lite .hint { font-size: 20px; }
+html.lite .info-title { font-size: 40px; }
+html.lite .info-sub { font-size: 26px; }
+html.lite .meaning { font-size: 27px; }
+html.lite .meaning .label, html.lite .label-row { font-size: 23px; }
+html.lite .muted { font-size: 27px; line-height: 1.6; }
+html.lite .muted.small { font-size: 24px; }
+html.lite .tips { font-size: 24px; line-height: 1.6; }
+html.lite .btn { font-size: 28px; padding: 12px 26px; }
+html.lite .tools .btn { font-size: 26px; padding: 12px 20px; }
+html.lite .count { font-size: 26px; }
+html.lite .wrap-item { font-size: 28px; }
+html.lite .wrap-lock { font-size: 20px; }
+html.lite .dialog-title { font-size: 40px; }
+html.lite .name-input { font-size: 34px; }
+html.lite .mats li { font-size: 26px; }
+html.lite .toast { font-size: 30px; }
+html.lite .lv-title { font-size: 28px; }
+html.lite .hub-level-num { font-size: 24px; }
+html.lite .order-name { font-size: 34px; }
+html.lite .order-who { font-size: 23px; }
+html.lite .order-text { font-size: 28px; line-height: 1.7; }
+html.lite .order-card.big .order-name { font-size: 40px; }
+html.lite .order-card.big .order-text { font-size: 34px; }
+html.lite .order-req .label { font-size: 25px; }
+html.lite .tag { font-size: 25px; }
+html.lite .order-card.big .tag { font-size: 29px; }
+html.lite .work-name { font-size: 28px; }
+html.lite .work-meta { font-size: 21px; }
+html.lite .unlock { font-size: 22px; }
+html.lite .lv-row { grid-template-columns: 100px 190px 90px 1fr; }
+html.lite .lv-row .lv { font-size: 28px; }
+html.lite .lv-row .lv-title { font-size: 24px; }
+html.lite .lv-th { font-size: 22px; }
+html.lite .lv-row .unlock { font-size: 20px; }
+html.lite .customer-say p, html.lite .owner-say p { font-size: 28px; }
+html.lite .score-row { grid-template-columns: 170px 1fr 110px; }
+html.lite .score-row .sl { font-size: 27px; }
+html.lite .sn { font-size: 30px; }
+html.lite .smax { font-size: 22px; }
+html.lite .total .sl { font-size: 30px; }
+html.lite .badge { font-size: 25px; }
+html.lite .mat-gain .gain { font-size: 27px; }
+html.lite .levelup .unlock { font-size: 26px; }
+html.lite .owner-body p { font-size: 31px; line-height: 1.7; }
+html.lite .recipe-item { font-size: 23px; }
+html.lite .recipe-role { font-size: 19px; }
+html.lite .coach p { font-size: 28px; line-height: 1.5; }
+html.lite .vol-label { width: 160px; font-size: 27px; }
+html.lite .vol-val { width: 64px; font-size: 30px; }
+html.lite .pg-head { font-size: 26px; }
+html.lite .pg-head .role { font-size: 23px; }
+html.lite .pg-count { font-size: 27px; }
+html.lite .pg-muted { font-size: 24px; }
+html.lite .toc-item { font-size: 25px; }
+html.lite .toc-num { font-size: 25px; }
+html.lite .work-mats { font-size: 23px; max-height: 200px; }
+html.lite .m-n { font-size: 24px; }
+html.lite .work-wrap { font-size: 22px; }
+html.lite .pg .btn { font-size: 23px; padding: 10px 22px; }
+html.lite .variant { font-size: 20px; }
+html.lite .fl-row { font-size: 24px; line-height: 1.5; }
+html.lite .specimen { height: 230px; }
+html.lite .specimen-img { width: 215px; height: 215px; }
+html.lite .fl-row.note { font-size: 23px; }
+html.lite .fl-label { flex-basis: 96px; }
+
+/* Colour dots on the flower cards: a bigger column down the card's left edge,
+   with a hit area wider than the dot. The info panel shows big buttons too. */
+html.lite .card .swatches { position: absolute; left: 8px; top: 8px; flex-direction: column; gap: 8px; margin: 0; z-index: 1; }
+html.lite .card.has-sw .card-img, html.lite .card.has-sw .card-name { padding-left: 34px; }
+html.lite .swatch { position: relative; width: 32px; height: 32px; border-width: 3px; }
+html.lite .swatch::after { content: ''; position: absolute; inset: -4px -12px; }
+html.lite .swatches.big { gap: 18px; }
+html.lite .swatches.big .swatch { width: 68px; height: 68px; }
+html.lite .swatches.big .swatch::after { inset: -8px; }
+
+/* Upright text editor (outside the turned game, in real screen pixels). */
+.upright-edit { position: fixed; inset: 0; z-index: 200; display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; background: rgba(3, 8, 7, 0.78); }
+.upright-card {
+  width: min(92vw, 440px); padding: 22px 20px 18px;
+  background: linear-gradient(180deg, rgba(28, 46, 40, 0.98), rgba(12, 24, 21, 0.98));
+  border: 1px solid var(--gold); border-radius: 14px;
+  box-shadow: inset 0 0 0 4px rgba(10, 22, 19, 0.6), inset 0 0 0 5px var(--gold-faint), 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+.upright-title { font-size: 20px; color: var(--gold); text-align: center; letter-spacing: 0.2em; margin-bottom: 14px; }
+.upright-field {
+  width: 100%; font: inherit; font-size: 20px; text-align: center; color: var(--ink);
+  background: rgba(0, 0, 0, 0.35); border: 0; border-bottom: 2px solid var(--gold); padding: 10px; outline: none;
+  border-radius: 0; -webkit-user-select: text; user-select: text;
+}
+.upright-actions { display: flex; gap: 12px; justify-content: center; margin-top: 18px; }
+html .upright-actions .btn { font-size: 17px; padding: 9px 26px; min-width: 110px; }

@@ -37,6 +37,8 @@
 - 舞台固定 1920×1080 設計座標，CSS 的位置和尺寸都用這個座標。
 - 觸控裝置直拿時，整個遊戲轉 90° 顯示（`<html>` 加 `rotated` class，見 `main.ts` 的 `fitBox`）。指標座標一律用 `toStage()`／`stageAxisX()` 換算，不要直接用 `clientX`。
 - 觸控裝置會在 `<html>` 加 `lite` class（`LITE`）。手機上要省記憶體的效果放在 `styles.css` 最後的 `html.lite` 區塊，電腦版不受影響。
+- 文字輸入框用 `uprightInput()`（`src/ui/dom.ts`）：轉 90° 時改開不旋轉的輸入視窗，因為系統鍵盤跟著裝置方向。
+- 手機字級與觸控尺寸放大集中在 `styles.css` 的 "phones & tablets: readability" 區塊。
 - 書本開闔與翻頁用 JS（requestAnimationFrame）驅動，不靠 CSS transition。
 - 介面文字為繁體中文，程式註解為英文。
 

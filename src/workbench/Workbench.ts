@@ -8,7 +8,7 @@ import { BouquetView, createStemNode, layoutStemNode } from './BouquetView';
 import { Showcase } from './Showcase';
 import { audio } from '../audio/audio';
 import { saveProfile, type Profile, type Work } from '../state/profile';
-import { el, toStage } from '../ui/dom';
+import { LITE, el, toStage, uprightInput } from '../ui/dom';
 import { FAMILY_LABEL, type OrderDef } from '../data/orders';
 
 export type Step = 'arrange' | 'wrap' | 'done';
@@ -287,6 +287,7 @@ export class Workbench {
         sw.append(b);
       }
       card.append(sw);
+      card.classList.add('has-sw');
     }
     card.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -348,6 +349,18 @@ export class Workbench {
         }));
       }
       nodes.push(el('div', { class: 'label-row' }, '換顏色'), sw);
+    } else if (!s && LITE && f.colors.length > 1 && f.unlockLevel <= this.level) {
+      // Touch: the card dots are small, so a tapped card also gets big colour buttons here.
+      const sw = el('div', { class: 'swatches big' });
+      for (const c of f.colors) {
+        sw.append(el('button', {
+          class: `swatch ${c.id === cid ? 'on' : ''}`,
+          style: `--c:${c.palette[0]}`,
+          title: c.name,
+          onclick: () => { this.chosenColor.set(f.id, c.id); this.renderPalette(); this.renderInfo(f.id, c.id); },
+        }));
+      }
+      nodes.push(el('div', { class: 'label-row' }, '選顏色'), sw);
     }
     this.info.replaceChildren(...nodes);
   }
@@ -498,7 +511,7 @@ export class Workbench {
 
   /** Shows the naming dialog; onDone gets the saved name, or null when skipped. */
   namingDialog(o: { defaultName: string; allowSkip: boolean; title?: string; onDone: (name: string | null) => void }): void {
-    const input = el('input', { class: 'name-input', maxlength: '20', value: o.defaultName }) as HTMLInputElement;
+    const input = uprightInput(el('input', { class: 'name-input', maxlength: '20', value: o.defaultName }) as HTMLInputElement, o.title ?? '為這束花命名');
     const mats = el('ul', { class: 'mats' }, this.bouquet.materials().map((m) => {
       const f = FLOWER_BY_ID[m.flowerId];
       const c = f.colors.find((x) => x.id === m.colorId)!;

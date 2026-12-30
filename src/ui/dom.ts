@@ -27,6 +27,55 @@ export let rotated = false;
 export function setRotated(on: boolean): void {
   rotated = on;
   document.documentElement.classList.toggle('rotated', on);
+  document.querySelectorAll<HTMLInputElement>('input[data-upright]').forEach((i) => (i.readOnly = on));
+}
+
+/**
+ * The system keyboard follows the device, not the turned game, so on a turned
+ * screen a tap on this input opens an upright editor instead (outside #game).
+ */
+export function uprightInput(input: HTMLInputElement, title: string): HTMLInputElement {
+  input.dataset.upright = '';
+  input.readOnly = rotated;
+  input.addEventListener('click', () => rotated && openUpright(input, title));
+  return input;
+}
+
+function openUpright(src: HTMLInputElement, title: string): void {
+  if (document.querySelector('.upright-edit')) return;
+  const root = document.documentElement;
+  const field = el('input', {
+    class: 'upright-field',
+    maxlength: String(src.maxLength > 0 ? src.maxLength : 20),
+    value: src.value,
+    enterkeyhint: 'done',
+  }) as HTMLInputElement;
+  const close = () => {
+    wrap.remove();
+    root.classList.remove('editing');
+  };
+  const done = () => {
+    src.value = field.value;
+    src.dispatchEvent(new Event('input', { bubbles: true }));
+    close();
+  };
+  field.addEventListener('keydown', (e) => e.key === 'Enter' && !e.isComposing && done());
+  const wrap = el('div', { class: 'upright-edit' }, [
+    el('div', { class: 'upright-card' }, [
+      el('div', { class: 'upright-title' }, title),
+      field,
+      el('div', { class: 'upright-actions' }, [
+        el('button', { class: 'btn', onclick: close }, '取消'),
+        el('button', { class: 'btn primary', onclick: done }, '完成'),
+      ]),
+    ]),
+  ]);
+  // Keep the game from re-fitting (or un-turning) while the keyboard resizes the view.
+  root.classList.add('editing');
+  document.body.append(wrap);
+  // Focus inside the tap so iOS opens the keyboard.
+  field.focus();
+  field.select();
 }
 
 /** Convert a pointer event to stage coordinates (1920×1080 design space). */

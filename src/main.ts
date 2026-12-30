@@ -11,7 +11,10 @@ const gameEl = document.getElementById('game')!;
 document.documentElement.classList.toggle('lite', LITE);
 
 /** Fit the 1920×1080 design stage into the window, letterboxed and centred. */
+let lastScale = 1;
 function fitBox(): number {
+  // The upright text editor is open: the keyboard resizes the view, keep the game as it is.
+  if (document.documentElement.classList.contains('editing')) return lastScale;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   // Phone held upright: turn the landscape game sideways instead of asking the
@@ -20,6 +23,7 @@ function fitBox(): number {
   setRotated(turn);
   const scale = turn ? Math.min(vh / STAGE_W, vw / STAGE_H) : Math.min(vw / STAGE_W, vh / STAGE_H);
   gameEl.style.transform = `translate(-50%, -50%)${turn ? ' rotate(90deg)' : ''} scale(${scale})`;
+  lastScale = scale;
   return scale;
 }
 // Scale right away: until then the 1920×1080 box sits with its corner at the

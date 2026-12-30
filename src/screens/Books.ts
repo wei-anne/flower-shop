@@ -1,5 +1,5 @@
 import type { Renderer } from 'pixi.js';
-import { el } from '../ui/dom';
+import { el, uprightInput } from '../ui/dom';
 import { FLOWERS, FLOWER_BY_ID, type FlowerDef } from '../data/flowers';
 import { FLOWER_LORE } from '../data/flowerLore';
 import { RIBBON_BY_ID, WRAP_BY_ID } from '../data/wrapping';
@@ -109,7 +109,7 @@ export function openWorksBook(parent: HTMLElement, profile: Profile, renderer: R
   };
 
   const rename = (w: Work) => {
-    const input = el('input', { class: 'name-input', maxlength: '20', value: w.name }) as HTMLInputElement;
+    const input = uprightInput(el('input', { class: 'name-input', maxlength: '20', value: w.name }) as HTMLInputElement, '重新命名');
     const save = () => {
       const v = input.value.trim();
       if (v) {
