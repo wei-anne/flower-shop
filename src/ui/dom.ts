@@ -19,13 +19,35 @@ export function el(tag: string, attrs: Attrs = {}, children: Child | Child[] = [
 export const STAGE_W = 1920;
 export const STAGE_H = 1080;
 
+/**
+ * True while a phone held upright shows the game turned 90° clockwise
+ * (landscape content on a portrait screen, so the browser bars stay small).
+ */
+export let rotated = false;
+export function setRotated(on: boolean): void {
+  rotated = on;
+  document.documentElement.classList.toggle('rotated', on);
+}
+
 /** Convert a pointer event to stage coordinates (1920×1080 design space). */
 export function toStage(gameEl: HTMLElement, e: { clientX: number; clientY: number }): { x: number; y: number } {
   const r = gameEl.getBoundingClientRect();
+  if (rotated) {
+    // rotate(90deg): stage +x points down the screen, stage +y points left.
+    const s = r.height / STAGE_W;
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    return { x: STAGE_W / 2 + dy / s, y: STAGE_H / 2 - dx / s };
+  }
   return {
     x: ((e.clientX - r.left) / r.width) * STAGE_W,
     y: ((e.clientY - r.top) / r.height) * STAGE_H,
   };
+}
+
+/** Pointer position along the game's horizontal axis, in screen pixels. */
+export function stageAxisX(e: { clientX: number; clientY: number }): number {
+  return rotated ? e.clientY : e.clientX;
 }
 
 /** Phones and tablets: lighter effects so mobile browsers stay within memory. */

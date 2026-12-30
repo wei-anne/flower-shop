@@ -35,6 +35,7 @@
 - 美術全部是程式繪製的 SVG（路線 C）。新增圖像沿用 `src/art/` 的畫法與配色。
 - 花束是 2D 正面視角，以綁點為中心；前後只靠圖層順序，不縮放、不變暗。
 - 舞台固定 1920×1080 設計座標，CSS 的位置和尺寸都用這個座標。
+- 觸控裝置直拿時，整個遊戲轉 90° 顯示（`<html>` 加 `rotated` class，見 `main.ts` 的 `fitBox`）。指標座標一律用 `toStage()`／`stageAxisX()` 換算，不要直接用 `clientX`。
 - 觸控裝置會在 `<html>` 加 `lite` class（`LITE`）。手機上要省記憶體的效果放在 `styles.css` 最後的 `html.lite` 區塊，電腦版不受影響。
 - 書本開闔與翻頁用 JS（requestAnimationFrame）驅動，不靠 CSS transition。
 - 介面文字為繁體中文，程式註解為英文。

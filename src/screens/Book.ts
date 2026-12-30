@@ -1,4 +1,4 @@
-import { LITE, el } from '../ui/dom';
+import { LITE, el, rotated, stageAxisX } from '../ui/dom';
 import { audio } from '../audio/audio';
 
 export type BookKind = 'leather' | 'botanical';
@@ -301,12 +301,12 @@ export class Book {
     if (!slot) return;
     const r = this.book.getBoundingClientRect();
     this.press = {
-      x: e.clientX,
+      x: stageAxisX(e),
       side: slot.classList.contains('left') ? 'left' : 'right',
       t: performance.now(),
       flip: null,
       p: 0,
-      scale: r.width / this.book.offsetWidth || 1,
+      scale: (rotated ? r.height : r.width) / this.book.offsetWidth || 1,
     };
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
@@ -316,7 +316,7 @@ export class Book {
   private onMove = (e: PointerEvent): void => {
     const pr = this.press;
     if (!pr) return;
-    const dx = (e.clientX - pr.x) / pr.scale;
+    const dx = (stageAxisX(e) - pr.x) / pr.scale;
     if (!pr.flip) {
       const forward = pr.side === 'right' && dx < -10;
       const backward = pr.side === 'left' && dx > 10;
@@ -339,7 +339,7 @@ export class Book {
       this.animate(pr.flip, pr.p, pr.p > 0.3 || fling ? 1 : 0, FLIP_MS);
       return;
     }
-    const moved = Math.abs((e.clientX - pr.x) / pr.scale) > 10;
+    const moved = Math.abs((stageAxisX(e) - pr.x) / pr.scale) > 10;
     if (!moved && e.type === 'pointerup') this.flip(pr.side === 'right' ? 1 : -1);
   };
 

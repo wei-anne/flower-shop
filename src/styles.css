@@ -71,6 +71,10 @@ html, body {
 @media (orientation: portrait) and (max-width: 900px) {
   #rotate { display: flex; }
 }
+/* Touch devices turn the game sideways instead (see fitBox in main.ts). */
+html.lite #rotate { display: none; }
+/* Scroll lists run across the screen when the game is turned. */
+html.rotated .wrap-list, html.rotated .work-list, html.rotated .lv-table { touch-action: pan-x pan-y; }
 
 /* ---------------------------------------------------------------- loading */
 

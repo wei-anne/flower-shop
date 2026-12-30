@@ -5,15 +5,21 @@ import { loadProfile, saveProfile } from './state/profile';
 import { audio } from './audio/audio';
 import { showOpening } from './screens/Opening';
 import { Game } from './game/Game';
-import { LITE, STAGE_H, STAGE_W, el } from './ui/dom';
+import { LITE, STAGE_H, STAGE_W, el, setRotated } from './ui/dom';
 
 const gameEl = document.getElementById('game')!;
 document.documentElement.classList.toggle('lite', LITE);
 
 /** Fit the 1920×1080 design stage into the window, letterboxed and centred. */
 function fitBox(): number {
-  const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
-  gameEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // Phone held upright: turn the landscape game sideways instead of asking the
+  // player to rotate, so the browser bars stay thin (portrait) and the game fills the screen.
+  const turn = LITE && vh > vw;
+  setRotated(turn);
+  const scale = turn ? Math.min(vh / STAGE_W, vw / STAGE_H) : Math.min(vw / STAGE_W, vh / STAGE_H);
+  gameEl.style.transform = `translate(-50%, -50%)${turn ? ' rotate(90deg)' : ''} scale(${scale})`;
   return scale;
 }
 // Scale right away: until then the 1920×1080 box sits with its corner at the
