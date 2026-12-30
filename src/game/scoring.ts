@@ -99,7 +99,7 @@ export function scoreBouquet(stems: readonly ScoredStem[], wrapId: string, order
     losses.push({
       lost: 24 * (1 - share),
       advice: fs.length
-        ? `客人想表達${intentText}，多用帶有這份心意的花，例如${names(fs)}。`
+        ? `客人想表達${intentText}，可以多選用帶有這份心意的花，例如${names(fs)}。`
         : `客人想表達${intentText}，選花時先看看它們的花語。`,
     });
   }

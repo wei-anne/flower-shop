@@ -160,6 +160,8 @@ export function openWorksBook(parent: HTMLElement, profile: Profile, renderer: R
 export function openHerbarium(parent: HTMLElement, level: number, onClose?: () => void): Book {
   let book: Book;
   const unlocked = (f: FlowerDef) => f.unlockLevel <= level;
+  // Pages follow the unlock order: lower levels first (stable within a level).
+  const flowers = [...FLOWERS].sort((a, b) => a.unlockLevel - b.unlockLevel);
 
   const titlePage: PageMaker = () =>
     el('div', { class: 'pg pg-title' }, [
@@ -167,8 +169,8 @@ export function openHerbarium(parent: HTMLElement, level: number, onClose?: () =
       el('div', { class: 'pg-big' }, '花語圖鑑'),
       el('div', { class: 'pg-latin' }, 'Herbarium'),
       ornament(),
-      el('div', { class: 'pg-count' }, `已認識 ${FLOWERS.filter(unlocked).length} / ${FLOWERS.length} 種花材`),
-      el('div', { class: 'toc' }, FLOWERS.map((f, i) =>
+      el('div', { class: 'pg-count' }, `已認識 ${flowers.filter(unlocked).length} / ${flowers.length} 種花材`),
+      el('div', { class: 'toc' }, flowers.map((f, i) =>
         el('button', { class: `toc-item ${unlocked(f) ? '' : 'locked'}`, onclick: () => book.goTo(Math.floor((i + 1) / 2)) }, [
           el('span', { class: 'toc-name' }, unlocked(f) ? f.name : '？？？'),
           el('span', { class: 'toc-dots' }),
@@ -213,7 +215,7 @@ export function openHerbarium(parent: HTMLElement, level: number, onClose?: () =
     ]);
   };
 
-  const pages = (): PageMaker[] => [titlePage, ...FLOWERS.map((f, i) => flowerPage(f, i))];
+  const pages = (): PageMaker[] => [titlePage, ...flowers.map((f, i) => flowerPage(f, i))];
   book = new Book(parent, { kind: 'botanical', coverTitle: '花語圖鑑', coverSub: 'Herbarium', pages, onClose });
   return book;
 }
