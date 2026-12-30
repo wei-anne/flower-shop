@@ -17,12 +17,29 @@ npm run preview    # 預覽正式版（網址為 /flower-shop/）
 node tools/e2e.mjs # 瀏覽器互動測試（需先啟動開發伺服器於 5173 埠，使用本機 Chrome）
 ```
 
+本機測試網址（`npm run dev` 之後）：
+
+- 電腦：http://localhost:5173/
+- 同一個 Wi-Fi 的手機、平板：`http://<電腦的區網 IP>:5173/`（啟動時終端機會列出 Network 網址）
+- 正式版預覽（`npm run build && npm run preview`）：http://localhost:4173/flower-shop/
+
+本機和正式網址的存檔是分開的，在本機玩的進度不會出現在正式網址。
+
+方便測試的網址：
+
+- 解鎖全部花材和包裝，直接進工作台：http://localhost:5173/?screen=practice&level=11
+- 所有花材與花色總覽：http://localhost:5173/tools/gallery.html
+
 開發用網址參數（只在開發伺服器有效）：
 
 - `?level=11`：用指定等級預覽解鎖內容（不會存檔）
 - `?screen=hub|practice|order|tutorial`：直接進入指定畫面
 - `?demo=arrange|wrap|done`：載入示範花束並跳到指定步驟
 - `&wrap=<包裝紙id>&ribbon=<緞帶id>`：搭配 demo 指定包裝
+
+## 宣傳素材
+
+`promo/` 內有遊戲縮圖（16:9、方形）、遊戲截圖和簡介文字（`promo/簡介.md`）。
 
 ## 部署
 
