@@ -1,5 +1,6 @@
 import { CUES, CUE_WET, SR, reverbImpulse, synthAmbience, synthCue, type Cue } from './synth';
 import { renderTrack, type Track } from './music';
+import { LITE } from '../ui/dom';
 
 export type { Cue } from './synth';
 export type { Track } from './music';
@@ -167,6 +168,8 @@ class AudioManager {
       old.gain.gain.setTargetAtTime(0, ctx.currentTime, FADE / 3);
       old.src.stop(ctx.currentTime + FADE * 2);
       this.current = null;
+      // Phones: keep only the playing track in memory (~18 MB each); re-render on return.
+      if (LITE) old.src.onended = () => this.current?.track !== old.track && this.wanted !== old.track && this.tracks.delete(old.track);
     }
     if (!track) return;
     if (!this.tracks.has(track)) this.tracks.set(track, this.loadTrack(track));

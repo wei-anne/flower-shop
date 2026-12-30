@@ -1,4 +1,4 @@
-import { el } from '../ui/dom';
+import { LITE, el } from '../ui/dom';
 import { audio } from '../audio/audio';
 
 export type BookKind = 'leather' | 'botanical';
@@ -123,7 +123,7 @@ export class Book {
     audio.play('bookOpen', { delay: 0.3 });
     at(30, () => this.root.classList.add('in'));
     at(480, () => this.swingCover());
-    [760, 880, 1000].forEach((ms, i) => at(ms, () => this.flutter(i)));
+    (LITE ? [820] : [760, 880, 1000]).forEach((ms, i) => at(ms, () => this.flutter(i)));
     at(900, () => this.sparks());
     at(1600, () => {
       this.book.classList.remove('closed');
@@ -163,7 +163,7 @@ export class Book {
 
   private sparks(): void {
     const layer = el('div', { class: 'book-sparks' });
-    for (let i = 0; i < 54; i++) {
+    for (let i = 0; i < (LITE ? 16 : 54); i++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = 180 + Math.random() * 520;
       const dx = Math.cos(ang) * dist * 1.25;

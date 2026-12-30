@@ -27,3 +27,41 @@ export function toStage(gameEl: HTMLElement, e: { clientX: number; clientY: numb
     y: ((e.clientY - r.top) / r.height) * STAGE_H,
   };
 }
+
+/** Phones and tablets: lighter effects so mobile browsers stay within memory. */
+export const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+type FsDoc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
+
+/** True where the page itself may go fullscreen (Android, iPad, desktop; not iPhone Safari). */
+export function canFullscreen(): boolean {
+  const d = document as FsDoc;
+  return !!(d.fullscreenEnabled || d.webkitFullscreenEnabled);
+}
+
+export function isFullscreen(): boolean {
+  const d = document as FsDoc;
+  return !!(d.fullscreenElement || d.webkitFullscreenElement);
+}
+
+/** Enter or leave fullscreen; must run inside a user gesture. */
+export function setFullscreen(on: boolean): void {
+  const d = document as FsDoc;
+  const root = document.documentElement as FsEl;
+  try {
+    if (on && !isFullscreen()) {
+      if (root.requestFullscreen) {
+        void root.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+          const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+          void o?.lock?.('landscape').catch(() => undefined);
+        }).catch(() => undefined);
+      } else root.webkitRequestFullscreen?.();
+    } else if (!on && isFullscreen()) {
+      if (d.exitFullscreen) void d.exitFullscreen().catch(() => undefined);
+      else d.webkitExitFullscreen?.();
+    }
+  } catch {
+    /* not allowed here */
+  }
+}

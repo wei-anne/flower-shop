@@ -47,6 +47,7 @@ export class Game {
   }
 
   private clear(): void {
+    this.pauseStage(false);
     this.wb?.destroy();
     this.wb = null;
     this.hub?.root.remove();
@@ -65,11 +66,20 @@ export class Game {
     const hub = new Hub(this.profile, {
       order: () => this.openOrders(),
       practice: () => void this.startPractice(),
-      works: () => openWorksBook(hub.root, this.profile, this.app.renderer, {
-        edit: (w) => void this.startPractice(w),
-        onClose: () => this.hub === hub && hub.render(),
-      }),
-      herbarium: () => openHerbarium(hub.root, this.level),
+      works: () => {
+        this.pauseStage(true);
+        openWorksBook(hub.root, this.profile, this.app.renderer, {
+          edit: (w) => void this.startPractice(w),
+          onClose: () => {
+            this.pauseStage(false);
+            if (this.hub === hub) hub.render();
+          },
+        });
+      },
+      herbarium: () => {
+        this.pauseStage(true);
+        openHerbarium(hub.root, this.level, () => this.pauseStage(false));
+      },
       maturity: () => showMaturity(hub.root, this.profile),
       settings: () => showSettings(hub.root, { tutorial: () => void this.startTutorial() }),
     });
@@ -77,6 +87,17 @@ export class Game {
     this.gameEl.append(hub.root);
     audio.music('shop');
     audio.ambience(true);
+  }
+
+  /**
+   * The books cover the whole stage, so the canvas behind them can stop
+   * redrawing; on phones this frees the GPU for the book's 3D layers.
+   */
+  private pauseStage(on: boolean): void {
+    if (on) {
+      this.app.render();
+      this.app.ticker.stop();
+    } else this.app.ticker.start();
   }
 
   private openOrders(): void {

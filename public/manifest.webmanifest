@@ -1,0 +1,14 @@
+{
+  "name": "安妮花店 Annie's Floral Shop",
+  "short_name": "安妮花店",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050a09",
+  "theme_color": "#0f2420",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -961,3 +961,28 @@ input.vol { flex: 1; accent-color: #d9b878; height: 28px; }
 .opening.enter .op-prompt { opacity: 0; animation: none; transition: opacity 0.3s; }
 .op-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 70%, #fffaf0, #f6d6a0); }
 .opening.enter .op-flash { opacity: 1; transition: opacity 0.9s ease-in 1.4s; }
+
+/* ---------------------------------------------------------------- phones & tablets
+   Mobile Safari allocates a bitmap per 3D/filtered layer; the books (preserve-3d,
+   SVG noise textures, blur, large drop shadows) are the heaviest paint in the
+   game and the likely cause of iPhone tab crashes. Same look, cheaper paint. */
+
+html.lite .book-dim { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.lite .book-dim { background: radial-gradient(ellipse at 50% 50%, rgba(12, 24, 20, 0.78), rgba(3, 8, 7, 0.94)); }
+html.lite .leather .board, html.lite .leather .cover-front, html.lite .leather .cover-back {
+  background: radial-gradient(ellipse at 35% 28%, #82392a, #5a2219 55%, #3a140e);
+  box-shadow: 0 16px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+html.lite .botanical .board, html.lite .botanical .cover-front, html.lite .botanical .cover-back {
+  background: radial-gradient(ellipse at 35% 28%, #3d6a4c, #284a35 55%, #17301f);
+  box-shadow: 0 16px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+html.lite .board.left::after, html.lite .cover-back::after { background: linear-gradient(135deg, #e9dcc0, #d9c49a); }
+html.lite .botanical .board.left::after, html.lite .botanical .cover-back::after { background: linear-gradient(135deg, #dfe3cc, #c6cfa8); }
+html.lite .page { background: linear-gradient(180deg, #f7efdc, #efe2c5); }
+html.lite .botanical .page { background: linear-gradient(180deg, #f4f0dc, #e9e2c3); }
+html.lite .cover-art { box-shadow: inset 14px 0 14px -10px rgba(0, 0, 0, 0.6); }
+html.lite .work-photo, html.lite .specimen-img,
+html.lite .cover-corner svg, html.lite .cover-emblem svg,
+html.lite .spark.star { filter: none; }
+html.lite .spark { box-shadow: none; }

@@ -1,4 +1,4 @@
-import { el } from '../ui/dom';
+import { LITE, canFullscreen, el, setFullscreen } from '../ui/dom';
 import { svgDataUrl } from '../art/flowerArt';
 import { DOOR, WINDOWS, doorSvg, glassSvg, streetBackdrop } from '../art/streetArt';
 import { streetPlanterSvg, windowDisplaySvg } from '../art/decorArt';
@@ -45,6 +45,8 @@ export function showOpening(parent: HTMLElement, enter: () => Promise<void>): vo
   root.addEventListener('pointerup', async () => {
     if (started) return;
     started = true;
+    // Phones/tablets: take the whole screen where the browser allows it.
+    if (LITE && canFullscreen()) setFullscreen(true);
     audio.unlock();
     audio.play('doorbell', { delay: 0.12 });
     root.classList.add('enter');

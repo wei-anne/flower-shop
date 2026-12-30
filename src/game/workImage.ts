@@ -2,6 +2,7 @@ import type { Renderer } from 'pixi.js';
 import { Bouquet, DEFAULT_TIE } from '../workbench/bouquet';
 import { BouquetView } from '../workbench/BouquetView';
 import type { Work } from '../state/profile';
+import { LITE } from '../ui/dom';
 
 const cache = new Map<string, Promise<string>>();
 
@@ -28,9 +29,10 @@ async function render(renderer: Renderer, work: Work): Promise<string> {
   bouquet.load(work.stems.map((s) => ({ ...s })));
   view.sync();
   await view.setWrapping(work.wrapId, work.ribbonId);
-  const canvas = renderer.extract.canvas({ target: view.root, resolution: 0.75 }) as HTMLCanvasElement;
+  const canvas = renderer.extract.canvas({ target: view.root, resolution: LITE ? 0.5 : 0.75 }) as HTMLCanvasElement;
   view.destroy();
   const url = trimmed(canvas);
+  canvas.width = canvas.height = 0; // release the full-stage bitmap now (iOS keeps canvases alive)
   return url;
 }
 
@@ -57,5 +59,7 @@ function trimmed(src: HTMLCanvasElement): string {
   out.width = x1 - x0 + 1;
   out.height = y1 - y0 + 1;
   out.getContext('2d')!.drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
-  return out.toDataURL('image/png');
+  const url = out.toDataURL('image/png');
+  out.width = out.height = 0;
+  return url;
 }

@@ -5,9 +5,10 @@ import { loadProfile, saveProfile } from './state/profile';
 import { audio } from './audio/audio';
 import { showOpening } from './screens/Opening';
 import { Game } from './game/Game';
-import { STAGE_H, STAGE_W, el } from './ui/dom';
+import { LITE, STAGE_H, STAGE_W, el } from './ui/dom';
 
 const gameEl = document.getElementById('game')!;
+document.documentElement.classList.toggle('lite', LITE);
 
 /** Fit the 1920×1080 design stage into the window, letterboxed and centred. */
 function fitStage(app: Application): void {
@@ -15,7 +16,7 @@ function fitStage(app: Application): void {
   const vh = window.innerHeight;
   const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
   gameEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
-  const res = Math.min(2, Math.max(0.5, scale * (window.devicePixelRatio || 1)));
+  const res = Math.min(LITE ? 1.25 : 2, Math.max(0.5, scale * (window.devicePixelRatio || 1)));
   if (Math.abs(app.renderer.resolution - res) > 0.01) {
     app.renderer.resolution = res;
     app.renderer.resize(STAGE_W, STAGE_H);
@@ -47,6 +48,7 @@ async function boot(): Promise<void> {
   gameEl.prepend(app.canvas);
   fitStage(app);
   window.addEventListener('resize', () => fitStage(app));
+  window.visualViewport?.addEventListener('resize', () => fitStage(app));
 
   await preloadFlowers((d, t) => (fill.style.width = `${(d / t) * 100}%`));
 
