@@ -24,6 +24,15 @@ interface Flip {
   back: HTMLElement;
   shadeF: HTMLElement;
   shadeB: HTMLElement;
+  faceF: HTMLElement;
+  faceB: HTMLElement;
+}
+
+/** Ask the browser to decode a page's images now, so they are ready when revealed. */
+function predecode(page: HTMLElement): void {
+  page.querySelectorAll('img').forEach((img) => {
+    if (img.getAttribute('src')) void img.decode().catch(() => undefined);
+  });
 }
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -222,12 +231,13 @@ export class Book {
       back = this.makePage(target * 2 + 1);
       this.leftSlot.replaceChildren(this.makePage(target * 2));
     }
-    const leaf = el('div', { class: `leaf ${dir === 1 ? 'on-right' : 'on-left'}` }, [
-      el('div', { class: 'face front' }, [front, shadeF]),
-      el('div', { class: 'face back' }, [back, shadeB]),
-    ]);
+    const faceF = el('div', { class: 'face front' }, [front, shadeF]);
+    const faceB = el('div', { class: 'face back' }, [back, shadeB]);
+    const leaf = el('div', { class: `leaf ${dir === 1 ? 'on-right' : 'on-left'}` }, [faceF, faceB]);
     this.book.append(leaf);
-    const f: Flip = { dir, target, leaf, front, back, shadeF, shadeB };
+    predecode(back);
+    predecode((dir === 1 ? this.rightSlot : this.leftSlot).firstElementChild as HTMLElement);
+    const f: Flip = { dir, target, leaf, front, back, shadeF, shadeB, faceF, faceB };
     this.setProgress(f, 0);
     return f;
   }
@@ -235,6 +245,11 @@ export class Book {
   private setProgress(f: Flip, p: number): void {
     const ang = f.dir === 1 ? -180 * p : 180 * p;
     f.leaf.style.transform = `rotateY(${ang.toFixed(2)}deg)`;
+    // Hide the face turned away explicitly. Mobile Safari's backface-visibility
+    // can leave the old page's image showing over the new one.
+    const past = p > 0.5;
+    f.faceF.style.visibility = past ? 'hidden' : 'visible';
+    f.faceB.style.visibility = past ? 'visible' : 'hidden';
     // Light falls off as the page lifts, and the far side brightens as it lands.
     f.shadeF.style.opacity = (Math.sin(Math.PI * Math.min(1, p * 1.4)) * 0.38 + p * 0.25).toFixed(3);
     f.shadeB.style.opacity = ((1 - p) * 0.5).toFixed(3);
@@ -255,6 +270,7 @@ export class Book {
   }
 
   private endFlip(f: Flip, commit: boolean): void {
+    f.leaf.style.visibility = 'hidden';
     f.leaf.remove();
     f.front.remove();
     if (commit) {
