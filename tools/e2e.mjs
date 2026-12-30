@@ -370,8 +370,12 @@ try {
   const rotateShown = await phone.$eval('#rotate', (e) => getComputedStyle(e).display);
   rotateShown === 'none' ? ok('no rotate prompt in landscape') : fail('rotate prompt shown in landscape');
   await phone.setViewport({ width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
-  const rotatePortrait = await phone.$eval('#rotate', (e) => getComputedStyle(e).display);
-  rotatePortrait === 'flex' ? ok('rotate prompt in portrait') : fail('no rotate prompt in portrait');
+  await new Promise((r) => setTimeout(r, 300));
+  const portrait = await phone.evaluate(() => ({
+    prompt: getComputedStyle(document.getElementById('rotate')).display,
+    turned: document.documentElement.classList.contains('rotated'),
+  }));
+  portrait.prompt === 'none' && portrait.turned ? ok('portrait phone: game turned sideways, no prompt') : fail(`portrait ${JSON.stringify(portrait)}`);
 } finally {
   await browser.close();
 }
