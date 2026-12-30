@@ -11,11 +11,16 @@ const gameEl = document.getElementById('game')!;
 document.documentElement.classList.toggle('lite', LITE);
 
 /** Fit the 1920×1080 design stage into the window, letterboxed and centred. */
-function fitStage(app: Application): void {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+function fitBox(): number {
+  const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
   gameEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  return scale;
+}
+// Scale right away: until then the 1920×1080 box sits with its corner at the
+// screen centre, which flashed the loading panel in the bottom-right corner.
+fitBox();
+function fitStage(app: Application): void {
+  const scale = fitBox();
   const res = Math.min(LITE ? 1.25 : 2, Math.max(0.5, scale * (window.devicePixelRatio || 1)));
   if (Math.abs(app.renderer.resolution - res) > 0.01) {
     app.renderer.resolution = res;
@@ -32,6 +37,8 @@ async function boot(): Promise<void> {
     el('div', { class: 'loading-bar' }, [el('div', { class: 'loading-fill' })]),
   ]);
   gameEl.append(loading);
+  const earlyFit = () => fitBox();
+  window.addEventListener('resize', earlyFit);
   const fill = loading.querySelector('.loading-fill') as HTMLElement;
 
   const app = new Application();
@@ -47,6 +54,7 @@ async function boot(): Promise<void> {
   app.canvas.style.height = `${STAGE_H}px`;
   gameEl.prepend(app.canvas);
   fitStage(app);
+  window.removeEventListener('resize', earlyFit);
   window.addEventListener('resize', () => fitStage(app));
   window.visualViewport?.addEventListener('resize', () => fitStage(app));
 
